@@ -911,16 +911,14 @@ struct RemoteFollowTests {
         DispatchQueue.global().async { try? first.run() }
         #expect(following.wait(timeout: .now() + 20) == .success)
         // It does not end, as it would to be started again by launchd, but says it waits, once.
-        var ended = false
         let finished = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             try? second.run()
-            ended = true
             finished.signal()
         }
         #expect(waiting.wait(timeout: .now() + 20) == .success)
         Thread.sleep(forTimeInterval: 2 * RemoteFollower.lockPoll)
-        #expect(!ended)
+        #expect(finished.wait(timeout: .now()) == .timedOut)
         #expect(logs == ["another drip follow follows devbox already; waiting for it to end"])
         // The first ends: the second follows on from where it was.
         first.stop()
