@@ -57,8 +57,8 @@ struct DripProcess {
         try input.write(to: inputFile)
         let output = home.appendingPathComponent("output")
         let error = home.appendingPathComponent("error")
-        FileManager.default.createFile(atPath: output.path, contents: nil)
-        FileManager.default.createFile(atPath: error.path, contents: nil)
+        _ = FileManager.default.createFile(atPath: output.path, contents: nil)
+        _ = FileManager.default.createFile(atPath: error.path, contents: nil)
 
         let process = Process()
         process.executableURL = drip

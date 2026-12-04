@@ -154,7 +154,7 @@ final class QueueDirectoryTests {
         run(100, stamp: 1)
         let leftover = QueueTicket.name(stamp: 0, pid: 999, start: 1)
         try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: "\(root)/.\(leftover).999.tmp", contents: Data("{".utf8))
+        #expect(FileManager.default.createFile(atPath: "\(root)/.\(leftover).999.tmp", contents: Data("{".utf8)))
         running[999] = 1
         #expect(queue.tickets().map(\.pid) == [100])
         #expect(queue.isFirst(100))
@@ -165,7 +165,7 @@ final class QueueDirectoryTests {
     @Test func aTicketWithUnreadableContentsStillHoldsItsPlace() throws {
         let name = run(100, stamp: 1)
         run(200, stamp: 2)
-        FileManager.default.createFile(atPath: "\(root)/\(name)", contents: Data("not json".utf8))
+        #expect(FileManager.default.createFile(atPath: "\(root)/\(name)", contents: Data("not json".utf8)))
         #expect(queue.load().map(\.pid) == [100, 200])
         #expect(queue.load().first?.cards.isEmpty == true)
         #expect(!queue.isFirst(200))

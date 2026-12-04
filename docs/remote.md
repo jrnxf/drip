@@ -7,6 +7,9 @@ POSIX sh script that appends each event to a queue file there, and `drip follow`
 that queue over ssh and shows each event's card as `drip hook` would. The Mac connects out to the
 machine; nothing connects in.
 
+Any other tool on the machine, such as a build script, raises a card the same way: see "Cards from
+any tool" below.
+
 1. On the Mac, save the hook on the machine, here `devbox`, in a folder on its `PATH`:
 
    ```sh
@@ -89,7 +92,64 @@ and its hook there returns at once.
 `--activate` names. `drip follow devbox --on-click CMD` also runs `CMD` on the Mac, with the card's
 JSON on stdin: its `machine` names the machine, and its `env` holds what `DRIP_FORWARD_ENV` named in
 the agent's session. Only `drip follow` sets the command. Nothing in the queue can: drip reads the
-payload, the agent, the machine, the time and those variables from it, and nothing else. Treat the
+payload, the agent, the machine, the time and those variables from it, or a plain card's own
+fields, and nothing else. Treat the
 values in `env` as data. The [click-herdr recipe](../recipes/click-herdr/) has a command that focuses the agent's tab in
 herdr on the machine. `drip follow`'s log says how each click went: the app brought forward, or
 macOS refusing to, and a click command that failed.
+
+**Cards from any tool.** A tool on the machine that is no coding agent, such as a task board or a
+build script, raises a plain card on the Mac with `drip-remote-hook card`. It passes one JSON object
+as the argument after `card`, or writes it to the hook's stdin when it passes no argument:
+
+```sh
+drip-remote-hook card '{"title":"Task needs you","detail":"Review the plan.","open":"https://example.com/t/1","id":"task-1","stay":true}'
+printf '%s' '{"title":"Tests passed","kind":"ok"}' | drip-remote-hook card
+```
+
+The fields have the names of `drip`'s own [arguments](usage.md), and drip ignores any other field:
+
+| Field | What it does |
+| --- | --- |
+| `title` | The bold text, after the machine's name: from a machine named `buildhost`, `buildhost: Task needs you`. Required. Cut at 200 characters. |
+| `kind` | The card's look: `ok`, `warn`, `fail`, `info`, or a preset from the config on the Mac. A kind the Mac has no preset for shows as `info`, and `drip follow` says so in its log. |
+| `detail` | The gray text under the title. Cut at 1000 characters. |
+| `open` | A URL for an Open button. Only an `http` or `https` URL with a host, of at most 2048 characters of printable ASCII, and never a file, which `--open` takes on the Mac. Encode any other character, for example `%C3%BC` for `ü`. |
+| `id` | Names what the card is about: a card replaces the last card of its id from the same machine, so a tool can update its own card. A card with no `id` is always a new card. |
+| `stay` | `true` keeps the card on screen until you click it, a newer card of its id replaces it, or 10 minutes pass, as `--stay` does: for something that waits on you. |
+
+`kind`, `detail`, `open` and `id` are strings, and `stay` is `true` or `false`. drip skips a card
+with another type there, or with a URL it does not open, and says so in its log. The same config
+and `drip pause` apply as to the rest.
+
+**From a shell script.** Build the JSON with a tool that quotes the text, such as `jq`. A title
+with a `"` in it breaks JSON written by hand:
+
+```sh
+jq -n --arg title "$message" '{title: $title, kind: "fail"}' | drip-remote-hook card
+```
+
+The hook does not read the JSON. It prints nothing and exits 0, as it does for an agent, also for
+JSON that drip cannot read, and it drops input over 64 KB. Only `drip follow`'s log on the Mac says
+why a card did not show. With no argument and a terminal on stdin, the hook prints its usage and
+reads nothing.
+
+**A card is for now.** The age limit applies to a plain card as to an agent's event. A card older
+than 5 minutes when it reaches the Mac, as one sent while the Mac slept, shows nothing and leaves
+nothing in `drip history`: `drip follow --max-age` sets another limit. It still takes away the card
+of its id. A tool that must reach you after the Mac wakes sends the card again, or uses another
+channel as well.
+
+**Its id.** An id of up to 64 letters, digits and `. _ : / # -` stays as it is, unless it starts
+with `h-`. drip replaces any other id with `h-` and a hash of the whole id, so two different ids
+never become one. Its card id is `card:<id>@<machine>`, so it never replaces an agent's card or a
+card from another machine.
+
+A click on the card brings forward the terminal or the `--activate` app, and does not run the
+`--on-click` command.
+
+drip follow reads only the keys the hook writes on a card's line, each once. The hook puts the
+tool's JSON in the line as it is, so JSON that closes the object early, as a title pasted in
+without quoting can, could add keys of its own, such as `machine` or `agent`. drip refuses such a
+line and says so in its log. It is a guard against a mistake, not against the tool: whatever can
+write the queue file can write any line in it.

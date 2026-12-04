@@ -702,7 +702,9 @@ public struct FollowCommand: ParsableCommand {
             It runs until stopped, reconnecting when the connection drops, and takes up after the last \
             event it handled. An event too old to show, as after the Mac slept, still takes away the \
             cards it would. drip does not edit a coding agent's settings on either machine: a recipe \
-            shows the hooks to add.
+            shows the hooks to add. Any other tool there raises a plain card with \
+            drip-remote-hook card and a JSON object, as the argument or on stdin: a title, and a kind, \
+            a detail, an http or https URL to open, an id and stay if it wants.
             """
     )
 
@@ -723,7 +725,7 @@ public struct FollowCommand: ParsableCommand {
     public var activate: String?
 
     @Option(name: .customLong("on-click"), help: ArgumentHelp(
-        "A shell command a click on a card runs on this Mac, after it brings --activate forward. It reads the card on stdin as one line of JSON, with the machine and the variables DRIP_FORWARD_ENV names there.",
+        "A shell command a click on an agent's card runs on this Mac, after it brings --activate forward. It reads the card on stdin as one line of JSON, with the machine and the variables DRIP_FORWARD_ENV names there.",
         valueName: "command"))
     public var onClick: String?
 
