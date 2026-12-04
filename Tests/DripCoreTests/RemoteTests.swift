@@ -366,7 +366,7 @@ struct RemoteFollowTests {
         try FileManager.default.createDirectory(
             atPath: (queue as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         let handle = FileHandle(forWritingAtPath: queue) ?? {
-            FileManager.default.createFile(atPath: queue, contents: nil)
+            _ = FileManager.default.createFile(atPath: queue, contents: nil)
             return FileHandle(forWritingAtPath: queue)!
         }()
         try handle.seekToEnd()
