@@ -19,6 +19,31 @@ extension RemoteEvent {
     }
 }
 
+extension RemoteCard {
+    /// The card it shows in `local`, what `drip hook` reads around an event on this Mac, or nil for
+    /// none. A `stale` card shows nothing, but still takes away the card of its id, as it would have
+    /// replaced it. With no GUI session it shows nothing. A click brings `activate` forward.
+    public func card(stale: Bool, activate: String?, in local: AgentHook.Surroundings) throws -> Card? {
+        let environment = environment(over: local.environment)
+        let config = ConfigSnapshot { local.loadConfig(environment) }
+        let log = DebugLog(
+            path: DebugLog.path(environment: environment), process: .follow,
+            enabled: DebugLog.isEnabled(environment: environment) { config.file })
+        let id = cardID
+        let fields: [(String, String?)] = [("machine", machine), ("id", id.map(DebugLog.short(id:)))]
+        guard !stale else {
+            if let id { try DismissRequests(environment: environment).request(id: id, now: local.now()) }
+            log.record("card", "skip", fields + [("reason", "stale_event"), ("dismissed", "\(id != nil)")])
+            return nil
+        }
+        guard local.hasGUISession else {
+            log.record("card", "skip", fields + [("reason", "no_gui_session")])
+            return nil
+        }
+        return try card(resolver: local.resolver(config.file, environment), activate: activate)
+    }
+}
+
 /// `drip follow`: reads the queue of another machine over ssh, with `FollowReader`'s script, and
 /// hands each event to `handle`, with whether it was too old when it arrived to show a card.
 /// Reconnects with a growing pause when the connection drops or never comes up, and keeps its place
@@ -74,6 +99,8 @@ public final class RemoteFollower {
     public var settings: Settings
     /// Shows an event's card, or only takes away what it would take away when it is stale.
     public var handle: (_ event: RemoteEvent, _ stale: Bool) -> Void
+    /// Shows a plain card from a tool on the machine, unless it is stale.
+    public var handleCard: (_ card: RemoteCard, _ stale: Bool) -> Void = { _, _ in }
     /// Says what happens, a line at a time.
     public var log: (String) -> Void
     public var now: () -> Date = Date.init
@@ -175,7 +202,9 @@ public final class RemoteFollower {
         var saved = position
         var connected = false
         var noisy = false
+        // The agents' events and the plain cards too old to show since the last word of them.
         var stale = 0
+        var staleCards = 0
         // How far the machine's clock is ahead of this Mac's, from the reader's latest word of it;
         // none, when it gives no time, as when it cannot print one.
         var skew = 0.0
@@ -211,9 +240,10 @@ public final class RemoteFollower {
                     }
                 case let .heartbeat(time):
                     if let time { skew = time - now().timeIntervalSince1970 }
-                    if stale > 0 {
-                        log(dropped(stale))
+                    if stale > 0 || staleCards > 0 {
+                        log(dropped(events: stale, cards: staleCards))
                         stale = 0
+                        staleCards = 0
                     }
                 case .file:
                     if missingQueue != nil {
@@ -240,6 +270,11 @@ public final class RemoteFollower {
                     let tooOld = event.age(now: now().timeIntervalSince1970) > settings.maxAge
                     if tooOld { stale += 1 }
                     handle(event, tooOld)
+                case var .card(card):
+                    card.time -= skew
+                    let tooOld = card.age(now: now().timeIntervalSince1970) > settings.maxAge
+                    if tooOld { staleCards += 1 }
+                    handleCard(card, tooOld)
                 case let .event(.failure(error)):
                     log("skipped a line of \(settings.target)'s queue: \(error)")
                 }
@@ -254,14 +289,16 @@ public final class RemoteFollower {
                 if stopped { break }
             }
         }
-        if stale > 0 {
-            log(dropped(stale))
+        if stale > 0 || staleCards > 0 {
+            log(dropped(events: stale, cards: staleCards))
         }
         return connected
     }
 
-    private func dropped(_ count: Int) -> String {
-        "showed no card for \(count) \(count == 1 ? "event" : "events") older than \(Self.describe(settings.maxAge)) from \(settings.target)"
+    /// `showed no card for 2 events and 1 plain card older than 5m from <target>`.
+    private func dropped(events: Int, cards: Int) -> String {
+        let counts = [(events, "event"), (cards, "plain card")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)\($0.0 == 1 ? "" : "s")" }
+        return "showed no card for \(counts.joined(separator: " and ")) older than \(Self.describe(settings.maxAge)) from \(settings.target)"
     }
 
     /// Ends `process`: asks it to, then, after `patience` seconds, makes it.

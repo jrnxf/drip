@@ -302,6 +302,28 @@ struct DripCLI {
                 console.error("\(target): a \(event.agent.rawValue) event from \(event.machine): \(error)")
             }
         }, log: { console.error($0) })
+        // A plain card from a tool on the machine shows as `drip` would show it, by the same config
+        // and `drip pause`. Its click runs no --on-click command, which is about an agent's session.
+        follower.handleCard = { remote, stale in
+            var surroundings = local
+            let resolved = ResolvedSettings()
+            surroundings.resolver = { file, environment in
+                let resolver = try local.resolver(file, environment)
+                resolved.settings = BackgroundSettings(resolver)
+                return resolver
+            }
+            do {
+                guard let card = try remote.card(stale: stale, activate: activate, in: surroundings) else { return }
+                // The tool there cannot see this Mac's presets, so the log here says when one is missing.
+                if let kind = remote.kind, card.kind != kind {
+                    console.error("\(target): a card from \(remote.machine): no preset '\(kind)' here, shown as \(card.kind)")
+                }
+                _ = self.deliver(
+                    [card], wait: false, record: true, settings: resolved.settings, remind: false, console: console)
+            } catch {
+                console.error("\(target): a card from \(remote.machine): \(error)")
+            }
+        }
         console.error("following \(target)")
         do {
             try follower.run()

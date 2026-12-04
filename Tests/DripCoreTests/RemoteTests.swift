@@ -195,6 +195,85 @@ struct RemoteEventTests {
     }
 }
 
+/// A plain card from a tool that is no agent: what `drip follow` keeps of the line `drip-remote-hook card` queues.
+struct RemoteCardTests {
+    /// What `drip follow` reads from the queue line for `card`, the tool's JSON, pasted in as the hook does.
+    func read(_ card: String) -> FollowReader.Line? {
+        var stream = FollowReader.Stream(position: nil)
+        let line = #"{"drip":1,"time":1800000000,"machine":"buildhost","card":\#(card)}"#
+        return stream.read(Array("#drip-follow 2\n=\(line)\n".utf8)).last?.0
+    }
+
+    func problem(_ card: String) -> String? {
+        guard case let .event(.failure(error))? = read(card) else { return nil }
+        return "\(error)"
+    }
+
+    func id(_ id: String) -> String? {
+        guard case let .card(card)? = read(#"{"title":"t","id":"\#(id)"}"#) else { return "no card" }
+        return card.id
+    }
+
+    @Test func aCardOpensOnlyAWebPage() {
+        for url in [
+            "file:///etc/passwd", "javascript:alert(1)", "vscode://file/x", "ssh://buildhost", "https:///etc/passwd",
+            "https://example.com/a b", "https://example.com/\u{00e9}", "http://:8080/x", "https://a|b{c}",
+        ] {
+            #expect(problem(#"{"title":"t","open":"\#(url)"}"#) == "a card's open that is not an http or https URL", "\(url)")
+        }
+        guard case let .card(card)? = read(#"{"title":"t","open":" HTTPS://example.com/t/1?a=b "}"#) else {
+            Issue.record("no card"); return
+        }
+        #expect(card.open == "HTTPS://example.com/t/1?a=b")
+    }
+
+    @Test func aCardNeedsATitle() {
+        #expect(problem(#"{"detail":"d","open":"https://example.com"}"#) == "a card with no title")
+        #expect(problem(#"{"title":"  "}"#) == "a card with no title")
+        #expect(problem(#"{"title":7}"#) == "a card with no title")
+        // A number id would stack a new card for each update, so it is refused, not dropped.
+        #expect(problem(#"{"title":"t","id":41}"#) == "a card's id that is not a string")
+        #expect(problem(#"{"title":"t","id":null}"#) == nil)
+        // "yes" would leave a card that should wait to go after its few seconds.
+        #expect(problem(#"{"title":"t","stay":"yes"}"#) == "a card's stay that is not true or false")
+        #expect(problem(#"{"title":"t","kind":3}"#) == "a card's kind that is not a string")
+        #expect(problem(#""just text""#) == "no card")
+    }
+
+    /// The hook pastes the tool's JSON into the line unchecked: JSON that closes `card` early must not
+    /// set the line's machine or time, or make the line an agent's event.
+    @Test func aCardCannotSetTheKeysOfItsLine() {
+        let refused = "a card line with keys other than drip, time, machine, card, each once"
+        #expect(problem(#"{"title":"t","id":"x"},"machine":"other","time":4000000000"#) == refused)
+        #expect(problem(#"{"title":"t"},"agent":"claude","payload":{"session_id":"s1","hook_event_name":"Stop"}"#) == refused)
+    }
+
+    @Test func aLongFieldIsCutAndALongURLRefused() {
+        let long = String(repeating: "x", count: 5000)
+        guard case let .card(card)? = read(#"{"title":"\#(long)","detail":"\#(long)"}"#) else {
+            Issue.record("no card"); return
+        }
+        #expect(card.title.count <= RemoteCard.titleLimit)
+        #expect((card.detail?.count ?? 0) <= RemoteCard.detailLimit)
+        let url = "https://example.com/" + String(repeating: "a", count: RemoteCard.openLimit)
+        #expect(problem(#"{"title":"t","open":"\#(url)"}"#) == "a card's open longer than 2048 characters")
+    }
+
+    /// Two different ids never become one card id: an id drip cannot keep becomes a hash of all of it.
+    @Test func anIdIsKeptOrHashedNeverCut() throws {
+        #expect(id("board:proj/task-7#step") == "board:proj/task-7#step")
+        #expect(id("task-1") == "task-1")
+        #expect(id("") == nil)
+        let hashed = try #require(id("a b"))
+        #expect(hashed.hasPrefix("h-") && hashed.count == 18)
+        #expect(id("a b") == hashed)
+        let others = ["ab", "a/b", "a@b", "$(id)", String(repeating: "x", count: 65), String(repeating: "x", count: 66), hashed]
+        let ids = [hashed] + others.map { id($0) }
+        #expect(Set(ids).count == ids.count, "\(ids)")
+        #expect(id(String(repeating: "x", count: 64)) == String(repeating: "x", count: 64))
+    }
+}
+
 #if !os(WASI)
 /// `drip-remote-hook` run by sh, and `drip follow` reading what it queued through a fake ssh that
 /// runs the reader here: no real connection is ever made.
@@ -254,9 +333,12 @@ struct RemoteFollowTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: "\(root)/\(name)")
     }
 
-    /// Runs `drip-remote-hook` with sh, as an agent's hook would on the remote machine.
+    /// Runs `drip-remote-hook` with sh, as an agent's hook would on the remote machine. With
+    /// `closeStdin` false, stdin stays open until the hook ends, as a server's can.
     @discardableResult
-    func hook(_ arguments: [String], stdin: String = "", environment extra: [String: String] = [:]) throws -> Int32 {
+    func hook(
+        _ arguments: [String], stdin: String = "", closeStdin: Bool = true, environment extra: [String: String] = [:]
+    ) throws -> Int32 {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["\(root)/drip-remote-hook"] + arguments
@@ -266,12 +348,13 @@ struct RemoteFollowTests {
         process.standardInput = input
         try process.run()
         try input.fileHandleForWriting.write(contentsOf: Data(stdin.utf8))
-        try input.fileHandleForWriting.close()
+        if closeStdin { try input.fileHandleForWriting.close() }
         // The hook never holds up a turn: give it 20 seconds at most.
         let deadline = Date().addingTimeInterval(20)
         while process.isRunning, Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
         #expect(!process.isRunning, "drip-remote-hook \(arguments) did not end")
         RemoteFollower.end(process, patience: 0)
+        if !closeStdin { try input.fileHandleForWriting.close() }
         return process.terminationStatus
     }
 
@@ -286,7 +369,7 @@ struct RemoteFollowTests {
         try FileManager.default.createDirectory(
             atPath: (queue as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         let handle = FileHandle(forWritingAtPath: queue) ?? {
-            FileManager.default.createFile(atPath: queue, contents: nil)
+            _ = FileManager.default.createFile(atPath: queue, contents: nil)
             return FileHandle(forWritingAtPath: queue)!
         }()
         try handle.seekToEnd()
@@ -374,6 +457,51 @@ struct RemoteFollowTests {
         // Nothing left behind but the queue and its lock.
         let left = try FileManager.default.contentsOfDirectory(atPath: (queue as NSString).deletingLastPathComponent)
         #expect(Set(left).isSubset(of: ["remote.jsonl", "remote.jsonl.lock"]))
+    }
+
+    @Test func theHookQueuesACardFromAnyTool() throws {
+        let machine = ["DRIP_MACHINE": "buildhost"]
+        let json = #"{"title":"Task needs you","kind":"warn","detail":"Review the plan.","open":"https://example.com/t/1","id":"task-1","stay":true,"other":{"x":[1]}}"# + "\n"
+        #expect(try hook(["card"], stdin: json, environment: machine) == 0)
+        // The JSON as an argument: the hook reads no stdin, so a caller's open stdin never holds it up.
+        #expect(try hook(["card", #"{"title":"From the argument"}"#], stdin: "{", closeStdin: false, environment: machine) == 0)
+        // Too big, or empty: nothing is queued, and the hook still ends well.
+        let big = #"{"title":""# + String(repeating: "x", count: RemoteCard.inputLimit) + #""}"#
+        #expect(try hook(["card"], stdin: big, environment: machine) == 0)
+        #expect(try hook(["card"], stdin: "", environment: machine) == 0)
+        let lines = queueLines()
+        #expect(lines.count == 2)
+        var stream = FollowReader.Stream(position: nil)
+        let read = stream.read(Array("#drip-follow 2\n\(lines.map { "=\($0)\n" }.joined())".utf8)).compactMap { line -> RemoteCard? in
+            guard case let .card(card) = line.0 else { return nil }
+            return card
+        }
+        guard read.count == 2, let remote = read.first else {
+            Issue.record("\(lines)"); return
+        }
+        #expect(read.last?.title == "From the argument")
+        #expect(remote.machine == "buildhost")
+        #expect(abs(remote.time - Date().timeIntervalSince1970) < 60)
+        let resolver = CardResolver(config: Config(), environment: try EnvironmentSettings(environment: environment))
+        let card = try remote.card(resolver: resolver, activate: "com.mitchellh.ghostty")
+        #expect(card.title == "buildhost: Task needs you")
+        // The look of `drip warn`, and the wait of `--stay`: a card for something that waits on you.
+        #expect(card.kind == "warn")
+        #expect(card.waitLimit == Defaults.waitLimit)
+        #expect(card.detail == "Review the plan.")
+        #expect(card.action == CardAction(label: "Open", open: "https://example.com/t/1"))
+        // The sender's id replaces only its own card from this machine.
+        #expect(card.id == "card:task-1@buildhost")
+        #expect(card.onClick == nil)
+        #expect(card.activate == "com.mitchellh.ghostty")
+        // A card with no kind and no stay shows as `drip <title>` does. A kind that is no preset on
+        // this Mac, which the tool cannot know, still shows, with that same look.
+        let plain = try #require(read.last).card(resolver: resolver, activate: nil)
+        #expect(plain.kind == "info")
+        #expect(plain.waitLimit == nil)
+        var unknown = remote
+        unknown.kind = "deploy"
+        #expect(try unknown.card(resolver: resolver, activate: nil).kind == "info")
     }
 
     /// `--min-turn` and `--needs-you-only` ride the queue line for `drip follow` to apply. `--approve` does not,
@@ -797,16 +925,14 @@ struct RemoteFollowTests {
         DispatchQueue.global().async { try? first.run() }
         #expect(following.wait(timeout: .now() + 20) == .success)
         // It does not end, as it would to be started again by launchd, but says it waits, once.
-        var ended = false
         let finished = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             try? second.run()
-            ended = true
             finished.signal()
         }
         #expect(waiting.wait(timeout: .now() + 20) == .success)
         Thread.sleep(forTimeInterval: 2 * RemoteFollower.lockPoll)
-        #expect(!ended)
+        #expect(finished.wait(timeout: .now()) == .timedOut)
         #expect(logs == ["another drip follow follows devbox already; waiting for it to end"])
         // The first ends: the second follows on from where it was.
         first.stop()
@@ -1089,6 +1215,23 @@ struct RemoteDecisionTests {
         let answered = #"{"session_id":"s1","hook_event_name":"UserPromptSubmit"}"#
         #expect(try card(remote(answered), surroundings, stale: true) == nil)
         #expect(agents.waiting(id: "claude:s1@devbox", now: now) == nil)
+    }
+
+    /// A plain card too old to show still takes away the card of its id, as it would have replaced it,
+    /// and with no GUI session a card shows nothing and takes nothing away.
+    @Test func aStalePlainCardTakesAwayTheOneOfItsId() throws {
+        let surroundings = local()
+        let dismissals = DismissRequests(environment: surroundings.environment)
+        let remote = RemoteCard(time: now.timeIntervalSince1970, machine: "buildhost", title: "t", id: "board:a/b#c")
+        let shown = try #require(try remote.card(stale: false, activate: nil, in: surroundings))
+        #expect(shown.id == "card:board:a/b#c@buildhost")
+        var noGUI = surroundings
+        noGUI.hasGUISession = false
+        #expect(try remote.card(stale: false, activate: nil, in: noGUI) == nil)
+        #expect(dismissals.load(now: now).isEmpty)
+        #expect(try remote.card(stale: true, activate: nil, in: surroundings) == nil)
+        #expect(dismissals.load(now: now).dismisses(id: "card:board:a/b#c@buildhost", since: now.timeIntervalSince1970 - 1))
+        #expect(!dismissals.load(now: now).dismisses(id: "card:board:a/b@buildhost", since: now.timeIntervalSince1970 - 1))
     }
 
     @Test func aTurnIsTimedByWhenItsEventsHappened() throws {
