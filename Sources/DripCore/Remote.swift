@@ -28,8 +28,9 @@ public enum RemoteHook {
         let values = sessionVariables.map { "\"$(word \"${\($0)-}\")\"" }.joined(separator: " ")
         return #"""
             #!/bin/sh
-            # drip-remote-hook: queues a coding agent's hook event for `drip follow` on a Mac.
-            # Printed by `drip follow --hook-script`. The agent's hooks run it as `drip hook` runs on a Mac:
+            # drip-remote-hook: queues a coding agent's hook event, or a plain card from any tool, for
+            # `drip follow` on a Mac. Printed by `drip follow --hook-script`. The agent's hooks run it as
+            # `drip hook` runs on a Mac:
             #
             #   drip-remote-hook claude|codex|gemini [--min-turn <seconds>] [--needs-you-only] [<payload>]
             #
@@ -39,24 +40,46 @@ public enum RemoteHook {
             # session's DRIP_HOOK and Claude Code attendance, the two flags above, which drip follow
             # applies as drip hook does, and the variables DRIP_FORWARD_ENV names, separated by spaces,
             # for a click's --on-click command on the Mac. --approve is accepted and ignored: an
-            # agent on another machine cannot hear a click. It never fails or holds up the agent's
-            # turn: it prints nothing and exits 0.
+            # agent on another machine cannot hear a click.
+            #
+            # Any other tool raises a plain card:
+            #
+            #   drip-remote-hook card [<json>]
+            #
+            # with one JSON object as the argument, or on stdin when there is no argument:
+            # {"title": "...", "body": "...", "url": "https://...", "id": "..."}. The title is
+            # required. The body, the url and the id are optional, and other fields are ignored. The
+            # card on the Mac names this machine. A url gets an Open button, and only an http or https
+            # url is accepted. A card with an id replaces the last card of that id from this machine.
+            # Input over \#(RemoteCard.inputLimit / 1024) KB is dropped.
+            #
+            # It never fails or holds up the caller: it prints nothing and exits 0. The one exception
+            # is a card with no argument and a terminal on stdin: it prints its usage and reads nothing.
 
             drip_queue() {
-                case ${1-} in claude | codex | gemini) agent=$1 ;; *) return 1 ;; esac
+                case ${1-} in
+                    claude | codex | gemini) agent=$1 ;;
+                    card) agent= ;;
+                    *) return 1 ;;
+                esac
                 shift
                 min_turn=
                 only=
                 payload_arg=0
-                while [ $# -gt 0 ]; do
-                    case $1 in
-                        --min-turn) [ $# -ge 2 ] || return 1; min_turn=$(printf '%s' "$2" | tr -cd '0-9.' | cut -c 1-8); shift 2 ;;
-                        --needs-you-only) only=needs-you; shift ;;
-                        --approve) shift ;;
-                        -*) shift ;;
-                        *) payload_arg=1; payload=$1; break ;;
-                    esac
-                done
+                if [ -z "$agent" ]; then
+                    # A card takes no flags: its JSON is the one word after card, or stdin.
+                    if [ $# -gt 0 ]; then payload_arg=1; payload=$1; fi
+                else
+                    while [ $# -gt 0 ]; do
+                        case $1 in
+                            --min-turn) [ $# -ge 2 ] || return 1; min_turn=$(printf '%s' "$2" | tr -cd '0-9.' | cut -c 1-8); shift 2 ;;
+                            --needs-you-only) only=needs-you; shift ;;
+                            --approve) shift ;;
+                            -*) shift ;;
+                            *) payload_arg=1; payload=$1; break ;;
+                        esac
+                    done
+                fi
                 queue=${DRIP_QUEUE:-\#(defaultQueue)}
                 dir=$(dirname "$queue")
                 umask 077
@@ -65,14 +88,20 @@ public enum RemoteHook {
                 trap 'rm -f "$event" "$event.payload"; [ -z "${held-}" ] || rm -rf "$held"' EXIT
                 if [ "$payload_arg" -eq 1 ]; then printf '%s' "$payload"; else cat; fi >"$event.payload" || return 1
                 size=$(wc -c <"$event.payload" | tr -d ' ')
-                # drip reads up to 4 MB of payload.
-                [ "$size" -gt 0 ] && [ "$size" -le 4194304 ] || return 1
+                # drip reads up to 4 MB of payload, and \#(RemoteCard.inputLimit / 1024) KB of a card.
+                limit=4194304
+                [ -n "$agent" ] || limit=\#(RemoteCard.inputLimit)
+                [ "$size" -gt 0 ] && [ "$size" -le "$limit" ] || return 1
                 # Letters, digits and . _ - only, starting with a letter or digit, as a host name may be.
                 machine=$(printf '%s' "${DRIP_MACHINE:-$(uname -n)}" | tr -cd 'A-Za-z0-9._-' | sed 's/^[^A-Za-z0-9]*//' | cut -c 1-64)
-                forward=$(forward)
                 {
-                    printf '{"drip":1,"time":%s,"agent":"%s","machine":"%s","env":{\#(variables)},"forward":{%s},"filter":{%s},"payload":' \
-                        "$(date +%s)" "$agent" "${machine:-remote}" \#(values) "$forward" "$(filter)"
+                    if [ -n "$agent" ]; then
+                        printf '{"drip":1,"time":%s,"agent":"%s","machine":"%s","env":{\#(variables)},"forward":{%s},"filter":{%s},"payload":' \
+                            "$(date +%s)" "$agent" "${machine:-remote}" \#(values) "$(forward)" "$(filter)"
+                    else
+                        # drip follow reads the card's fields, and checks and cuts each one.
+                        printf '{"drip":1,"time":%s,"machine":"%s","card":' "$(date +%s)" "${machine:-remote}"
+                    fi
                     # A JSON payload holds line breaks only between its values, where a space reads the same.
                     tr '\r\n' '  ' <"$event.payload"
                     printf '}\n'
@@ -162,19 +191,28 @@ public enum RemoteHook {
                 cat "$event" >>"$queue"
             }
 
+            # A card typed at a terminal with no JSON would wait for stdin until Ctrl-D: say how to send one.
+            if [ "${1-}" = card ] && [ $# -lt 2 ] && [ -t 0 ]; then
+                echo 'usage: drip-remote-hook card '"'"'{"title":"...","body":"...","url":"https://...","id":"..."}'"'"', or the JSON on stdin' >&2
+                exit 0
+            fi
             (drip_queue "$@") >/dev/null 2>&1
             # An agent that writes the payload to stdin gets a broken pipe if the hook ends before
             # reading it, as when the event was not queued: read the rest, unless it came as an argument.
             argument=0
-            skip=1
-            for word in "$@"; do
-                if [ "$skip" -eq 1 ]; then skip=0; continue; fi
-                case $word in
-                    --min-turn) skip=1 ;;
-                    --approve | -*) ;;
-                    *) argument=1; break ;;
-                esac
-            done
+            if [ "${1-}" = card ]; then
+                [ $# -lt 2 ] || argument=1
+            else
+                skip=1
+                for word in "$@"; do
+                    if [ "$skip" -eq 1 ]; then skip=0; continue; fi
+                    case $word in
+                        --min-turn) skip=1 ;;
+                        --approve | -*) ;;
+                        *) argument=1; break ;;
+                    esac
+                done
+            fi
             [ "$argument" -eq 1 ] || [ -t 0 ] || cat >/dev/null 2>&1
             exit 0
 
@@ -219,7 +257,8 @@ extension AgentHook {
 /// `machine`, `env` (the session's variables, `RemoteHook.sessionVariables`), `forward` (the
 /// variables `DRIP_FORWARD_ENV` names), `filter` (the hook's `--min-turn` and `--needs-you-only`) and
 /// `payload` (the hook's JSON). drip reads nothing else from
-/// it: a click's command, and what a button opens, come only from this Mac.
+/// it: a click's command, and what a button opens, come only from this Mac. A line with `card`
+/// in place of `agent` is a `RemoteCard`.
 public struct RemoteEvent: Equatable, Sendable {
     public var time: Double
     public var agent: AgentHook.Agent
@@ -248,15 +287,31 @@ public struct RemoteEvent: Equatable, Sendable {
 
     /// Reads a line of the queue. Throws a `UsageError` for one that is not an event drip knows.
     public init(line: String) throws {
+        try self.init(object: try Self.object(line: line))
+    }
+
+    /// A line of the queue as JSON, which must be an object.
+    static func object(line: String) throws -> JSONValue {
         guard let object = try? JSONValue(parsing: line), object.members != nil else {
             throw UsageError("not a JSON object")
         }
+        return object
+    }
+
+    /// The time of a line of the queue, which must be of format 1.
+    static func time(of object: JSONValue) throws -> Double {
         guard case .number("1")? = object["drip"] else {
             throw UsageError("not a drip-remote-hook event of format 1")
         }
         guard case let .number(time)? = object["time"], let seconds = Double(time) else {
             throw UsageError("no time")
         }
+        return seconds
+    }
+
+    /// Reads a line of the queue, as JSON.
+    init(object: JSONValue) throws {
+        let seconds = try Self.time(of: object)
         guard let name = object["agent"]?.string, let agent = AgentHook.Agent(rawValue: name) else {
             throw UsageError("no agent drip knows")
         }
@@ -503,8 +558,10 @@ public enum FollowReader {
         case file(FollowPosition)
         /// There is no queue at this path on the machine.
         case missing(String)
-        /// A line of the queue: the event, or why it is not one.
+        /// A line of the queue: the event, or why it is not one, or a card.
         case event(Result<RemoteEvent, UsageError>)
+        /// A line of the queue that is a plain card from a tool, not an agent's event.
+        case card(RemoteCard)
         /// Something else the remote shell printed, such as a banner from its startup files, which
         /// is no part of the queue.
         case noise(String)
@@ -576,13 +633,7 @@ public enum FollowReader {
             }
             guard bytes.first == Self.queued else { return control(text) }
             advance(by: bytes.count)
-            do {
-                return .event(.success(try RemoteEvent(line: String(text.dropFirst()))))
-            } catch let error as UsageError {
-                return .event(.failure(error))
-            } catch {
-                return .event(.failure(UsageError("\(error)")))
-            }
+            return FollowReader.entry(String(text.dropFirst()))
         }
 
         private mutating func advance(by count: Int) {
