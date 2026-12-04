@@ -912,15 +912,15 @@ function makeStage(screen, opts = {}) { const s = new Stage(screen, opts); allSt
 const CLAUDE = (event, extra) => JSON.stringify({ hook_event_name: event, cwd: "/work/my-app", session_id: "s1", ...extra });
 // What each feature plays: real drip command lines that DripCore runs. The rows in the page hold the words.
 const FEATURES = [
-  { key: "run", steps: [{ line: "drip run make test" }] },
-  { key: "open", steps: [{ line: 'drip ok "Report ready" -d "coverage 91%, 3 files changed" --open ./report.html --button "View report"', shown: 'drip ok "Report ready" --open ./report.html --button "View report"' }] },
+  { key: "run", copy: "drip run sleep 2", steps: [{ line: "drip run make test" }] },
+  { key: "open", steps: [{ line: 'drip ok "Report ready" -d "coverage 91%, 3 files changed" --open ./report.html --button "View report"', copy: 'drip ok "Report ready" -d "coverage 91%, 3 files changed" --open https://github.com/jrnxf/drip --button "View repo"', shown: 'drip ok "Report ready" --open ./report.html --button "View report"' }] },
   { key: "agent", steps: [
       { line: `drip hook claude '${CLAUDE("PermissionRequest", { tool_name: "Bash", tool_input: { command: "npm test" }, tool_use_id: "toolu_1" })}'`, shown: "drip hook claude   # Claude asks to run npm test" },
       { sleep: 2.6 },
       { line: `drip hook claude '${CLAUDE("Stop", { last_assistant_message: "All **246** tests pass. Pushed `fix/notch`." })}'`, shown: "drip hook claude   # Claude has finished" }] },
   { key: "id", steps: [{ line: 'drip info "Deploying" -d "api 1.4.2 to production" --id deploy' }, { sleep: 2 }, { line: 'drip ok "Deployed" -d "api 1.4.2 is live" --id deploy' }] },
-  { key: "ask", steps: [{ line: 'drip ok "Merge drip #23?" -d "checks green, 1 approval" --yes Merge --no Later && gh pr merge 23' }] },
-  { key: "preset", config: CONFIG, steps: [{ line: 'drip deploy "Shipped to prod" -d "api 1.4.2, 14 files changed"' }] },
+  { key: "ask", steps: [{ line: 'drip ok "Merge drip #23?" -d "checks green, 1 approval" --yes Merge --no Later && gh pr merge 23', copy: 'drip ok "Merge drip #23?" -d "checks green, 1 approval" --yes Merge --no Later && echo merged' }] },
+  { key: "preset", config: CONFIG, steps: [{ line: 'drip deploy "Shipped to prod" -d "api 1.4.2, 14 files changed"', copy: 'drip ok "Shipped to prod" -d "api 1.4.2, 14 files changed" --icon paperplane.fill --color "#a78bfa" --seconds 6' }] },
   { key: "stack", steps: [
       'drip ok "Build finished" -d "make test: 246 passed in 3.2s"', 'drip warn "Disk almost full" -d "12 GB left on Macintosh HD"',
       'drip fail "Deploy failed" -d "staging: health check timed out"', 'drip info "Backup done" -d "412 files, 3.1 GB"', 'drip ok "Release 1.4 is out" -d "14 files changed"',
@@ -955,6 +955,16 @@ const story = [...rows.querySelectorAll(":scope > .row")].map((r, n) => {
   const feature = FEATURES.find((f) => f.key === r.dataset.key);
   if (!feature) throw new Error(`no feature plays the row ${r.dataset.key}`);
   return feature;
+});
+// Each row copies the commands its feature plays, as lines that run in your own terminal. A step's
+// `copy` stands in for a line that needs something this Mac may not have, such as a Makefile or the deploy preset.
+const rowEls = [...rows.querySelectorAll(":scope > .row")];
+story.forEach((feature, n) => {
+  const text = feature.copy || feature.steps.map((s) => s.sleep ? `sleep ${s.sleep}` : (s.copy || s.line)).join("\n");
+  const b = document.createElement("button");
+  b.className = "copy"; b.type = "button"; b.dataset.copy = text; b.textContent = "copy";
+  b.setAttribute("aria-label", `Copy the commands for ${rowEls[n].querySelector("h2").textContent}`);
+  rowEls[n].querySelector("pre").append(b);
 });
 
 let active = -1, ready = false;
