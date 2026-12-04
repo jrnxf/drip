@@ -71,10 +71,11 @@ name of letters, digits and `_` up to 64 long, with a value of up to 256 charact
 characters. It leaves the rest out.
 
 **The input of `drip-remote-hook card`.** One JSON object, as the argument after `card` or on
-stdin: `title` (required), and `body`, `url` and `id` (optional), all strings. drip ignores other keys. An id of
-up to 64 letters, digits and `. _ : / # -` that does not start with `h-` stays as it is. Any other
-id becomes `h-` and the FNV-1a 64-bit hash of the whole id, in 16 hex digits. "Cards from any tool"
-in [remote.md](remote.md) gives the other limits.
+stdin: `title` (required), `kind`, `detail`, `open` and `id` (optional strings) and `stay`
+(optional, `true` or `false`). drip ignores other keys, and new keys can come in any release. An id
+of up to 64 letters, digits and `. _ : / # -` that does not start with `h-` stays as it is. Any
+other id becomes one that starts with `h-`, which drip makes from the whole id: do not rely on its
+form. "Cards from any tool" in [remote.md](remote.md) says what each field does, and its limits.
 
 **The config file and `DRIP_*` variables**, as [config.md](config.md) lists them.
 

@@ -703,8 +703,8 @@ public struct FollowCommand: ParsableCommand {
             event it handled. An event too old to show, as after the Mac slept, still takes away the \
             cards it would. drip does not edit a coding agent's settings on either machine: a recipe \
             shows the hooks to add. Any other tool there raises a plain card with \
-            drip-remote-hook card and a JSON object, as the argument or on stdin: a title, and a body, \
-            an http or https url and an id if it wants.
+            drip-remote-hook card and a JSON object, as the argument or on stdin: a title, and a kind, \
+            a detail, an http or https URL to open, an id and stay if it wants.
             """
     )
 

@@ -314,6 +314,10 @@ struct DripCLI {
             }
             do {
                 guard let card = try remote.card(stale: stale, activate: activate, in: surroundings) else { return }
+                // The tool there cannot see this Mac's presets, so the log here says when one is missing.
+                if let kind = remote.kind, card.kind != kind {
+                    console.error("\(target): a card from \(remote.machine): no preset '\(kind)' here, shown as \(card.kind)")
+                }
                 _ = self.deliver(
                     [card], wait: false, record: true, settings: resolved.settings, remind: false, console: console)
             } catch {

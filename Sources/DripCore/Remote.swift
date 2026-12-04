@@ -47,14 +47,18 @@ public enum RemoteHook {
             #   drip-remote-hook card [<json>]
             #
             # with one JSON object as the argument, or on stdin when there is no argument:
-            # {"title": "...", "body": "...", "url": "https://...", "id": "..."}. The title is
-            # required. The body, the url and the id are optional, and other fields are ignored. The
-            # card on the Mac names this machine. A url gets an Open button, and only an http or https
-            # url is accepted. A card with an id replaces the last card of that id from this machine.
+            # {"title": "...", "kind": "ok", "detail": "...", "open": "https://...", "id": "...", "stay": true}.
+            # The fields have the names of drip's own arguments. The title is required. The rest are
+            # optional, and other fields are ignored. The card on the Mac names this machine. A kind
+            # is ok, warn, fail, info or a preset of the Mac's config. An open gets an Open button,
+            # and only an http or https URL is accepted. A card with an id replaces the last card of
+            # that id from this machine. A card with stay true waits there until it is clicked.
             # Input over \#(RemoteCard.inputLimit / 1024) KB is dropped.
             #
-            # It never fails or holds up the caller: it prints nothing and exits 0. The one exception
-            # is a card with no argument and a terminal on stdin: it prints its usage and reads nothing.
+            # It never fails or holds up the caller: it prints nothing and exits 0, for JSON that
+            # drip follow cannot read too, which only drip follow's log on the Mac tells of. The one
+            # exception is a card with no argument and a terminal on stdin: it prints its usage and
+            # reads nothing.
 
             drip_queue() {
                 case ${1-} in
@@ -193,7 +197,7 @@ public enum RemoteHook {
 
             # A card typed at a terminal with no JSON would wait for stdin until Ctrl-D: say how to send one.
             if [ "${1-}" = card ] && [ $# -lt 2 ] && [ -t 0 ]; then
-                echo 'usage: drip-remote-hook card '"'"'{"title":"...","body":"...","url":"https://...","id":"..."}'"'"', or the JSON on stdin' >&2
+                echo 'usage: drip-remote-hook card '"'"'{"title":"...","kind":"ok","detail":"...","open":"https://...","id":"...","stay":true}'"'"', or the JSON on stdin' >&2
                 exit 0
             fi
             (drip_queue "$@") >/dev/null 2>&1

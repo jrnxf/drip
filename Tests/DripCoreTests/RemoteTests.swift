@@ -219,21 +219,24 @@ struct RemoteCardTests {
             "file:///etc/passwd", "javascript:alert(1)", "vscode://file/x", "ssh://buildhost", "https:///etc/passwd",
             "https://example.com/a b", "https://example.com/\u{00e9}", "http://:8080/x", "https://a|b{c}",
         ] {
-            #expect(problem(#"{"title":"t","url":"\#(url)"}"#) == "a card's url that is not http or https", "\(url)")
+            #expect(problem(#"{"title":"t","open":"\#(url)"}"#) == "a card's open that is not an http or https URL", "\(url)")
         }
-        guard case let .card(card)? = read(#"{"title":"t","url":" HTTPS://example.com/t/1?a=b "}"#) else {
+        guard case let .card(card)? = read(#"{"title":"t","open":" HTTPS://example.com/t/1?a=b "}"#) else {
             Issue.record("no card"); return
         }
-        #expect(card.url == "HTTPS://example.com/t/1?a=b")
+        #expect(card.open == "HTTPS://example.com/t/1?a=b")
     }
 
     @Test func aCardNeedsATitle() {
-        #expect(problem(#"{"body":"b","url":"https://example.com"}"#) == "a card with no title")
+        #expect(problem(#"{"detail":"d","open":"https://example.com"}"#) == "a card with no title")
         #expect(problem(#"{"title":"  "}"#) == "a card with no title")
         #expect(problem(#"{"title":7}"#) == "a card with no title")
         // A number id would stack a new card for each update, so it is refused, not dropped.
         #expect(problem(#"{"title":"t","id":41}"#) == "a card's id that is not a string")
         #expect(problem(#"{"title":"t","id":null}"#) == nil)
+        // "yes" would leave a card that should wait to go after its few seconds.
+        #expect(problem(#"{"title":"t","stay":"yes"}"#) == "a card's stay that is not true or false")
+        #expect(problem(#"{"title":"t","kind":3}"#) == "a card's kind that is not a string")
         #expect(problem(#""just text""#) == "no card")
     }
 
@@ -247,13 +250,13 @@ struct RemoteCardTests {
 
     @Test func aLongFieldIsCutAndALongURLRefused() {
         let long = String(repeating: "x", count: 5000)
-        guard case let .card(card)? = read(#"{"title":"\#(long)","body":"\#(long)"}"#) else {
+        guard case let .card(card)? = read(#"{"title":"\#(long)","detail":"\#(long)"}"#) else {
             Issue.record("no card"); return
         }
         #expect(card.title.count <= RemoteCard.titleLimit)
-        #expect((card.body?.count ?? 0) <= RemoteCard.bodyLimit)
-        let url = "https://example.com/" + String(repeating: "a", count: RemoteCard.urlLimit)
-        #expect(problem(#"{"title":"t","url":"\#(url)"}"#) == "a card's url longer than 2048 characters")
+        #expect((card.detail?.count ?? 0) <= RemoteCard.detailLimit)
+        let url = "https://example.com/" + String(repeating: "a", count: RemoteCard.openLimit)
+        #expect(problem(#"{"title":"t","open":"\#(url)"}"#) == "a card's open longer than 2048 characters")
     }
 
     /// Two different ids never become one card id: an id drip cannot keep becomes a hash of all of it.
@@ -458,7 +461,7 @@ struct RemoteFollowTests {
 
     @Test func theHookQueuesACardFromAnyTool() throws {
         let machine = ["DRIP_MACHINE": "buildhost"]
-        let json = #"{"title":"Task needs you","body":"Review the plan.","url":"https://example.com/t/1","id":"task-1","other":{"x":[1]}}"# + "\n"
+        let json = #"{"title":"Task needs you","kind":"warn","detail":"Review the plan.","open":"https://example.com/t/1","id":"task-1","stay":true,"other":{"x":[1]}}"# + "\n"
         #expect(try hook(["card"], stdin: json, environment: machine) == 0)
         // The JSON as an argument: the hook reads no stdin, so a caller's open stdin never holds it up.
         #expect(try hook(["card", #"{"title":"From the argument"}"#], stdin: "{", closeStdin: false, environment: machine) == 0)
@@ -482,12 +485,23 @@ struct RemoteFollowTests {
         let resolver = CardResolver(config: Config(), environment: try EnvironmentSettings(environment: environment))
         let card = try remote.card(resolver: resolver, activate: "com.mitchellh.ghostty")
         #expect(card.title == "buildhost: Task needs you")
+        // The look of `drip warn`, and the wait of `--stay`: a card for something that waits on you.
+        #expect(card.kind == "warn")
+        #expect(card.waitLimit == Defaults.waitLimit)
         #expect(card.detail == "Review the plan.")
         #expect(card.action == CardAction(label: "Open", open: "https://example.com/t/1"))
         // The sender's id replaces only its own card from this machine.
         #expect(card.id == "card:task-1@buildhost")
         #expect(card.onClick == nil)
         #expect(card.activate == "com.mitchellh.ghostty")
+        // A card with no kind and no stay shows as `drip <title>` does. A kind that is no preset on
+        // this Mac, which the tool cannot know, still shows, with that same look.
+        let plain = try #require(read.last).card(resolver: resolver, activate: nil)
+        #expect(plain.kind == "info")
+        #expect(plain.waitLimit == nil)
+        var unknown = remote
+        unknown.kind = "deploy"
+        #expect(try unknown.card(resolver: resolver, activate: nil).kind == "info")
     }
 
     /// `--min-turn` and `--needs-you-only` ride the queue line for `drip follow` to apply. `--approve` does not,
