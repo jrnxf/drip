@@ -7,7 +7,8 @@ than downloading the archive from the release page: the binary is signed with dr
 Apple, and not notarized, so Gatekeeper blocks a copy downloaded in a browser, while brew's
 download runs as it is. Every release is signed with that same certificate, so what you allow
 drip in System Settings, such as access to the local network, holds across `brew upgrade`;
-releases up to 0.1.0-pre.21 were signed ad hoc, so moving from one of them asks once more. To
+releases up to 0.1.0-pre.21 were signed ad hoc, and releases up to 0.2.0 with an older
+certificate, so moving from one of them asks once more. To
 build the latest `main` from source instead, run `brew install --HEAD jrnxf/tap/drip`; that build
 is signed ad hoc, so macOS asks again after each one.
 
