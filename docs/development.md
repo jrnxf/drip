@@ -282,6 +282,12 @@ before 0.1.0; it would read `-dev.N` as plain 0.1.0. For 0.1.0 itself, set `Vers
 `0.1.0`, merge, and tag `v0.1.0`; then set it to the next version with `-pre`. The formula follows
 pre-releases only until the first full release, so a pre-release never replaces a stable drip.
 
+A release is signed with drip's own certificate, `.github/signing/certificate.pem`. Its key is in
+the GitHub environment `release`, which only a `v*` tag may use, and nowhere else: a pull request
+builds code nobody has reviewed yet, so its build gets no key and signs ad hoc. If the key is lost
+or leaked, run `scripts/signing-certificate.sh` and commit the certificate it writes. Each Mac
+then asks once more for what it allowed drip.
+
 ## The web page
 
 [drip.jrnxf.co](https://drip.jrnxf.co) runs DripCore itself, compiled to WebAssembly, and paints

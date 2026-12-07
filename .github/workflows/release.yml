@@ -47,6 +47,10 @@ jobs:
   binary:
     name: Build the universal binary
     runs-on: macos-15
+    # The signing key lives only in the release environment, which GitHub opens to v* tags alone.
+    # A pull request runs code nobody has reviewed yet, and a job gets every secret it names, so
+    # the key must not be a repository secret: there, a pull request's job would get it too.
+    environment: ${{ github.ref_type == 'tag' && 'release' || '' }}
     permissions:
       contents: read
       # To read the check runs of the tag's commit, for the step below.
@@ -127,8 +131,10 @@ jobs:
       # ad-hoc signature made each build a new app. Gatekeeper still knows no developer for it, but
       # brew does not quarantine a formula's download, so it never asks.
       # The certificate's key is the SIGNING_CERTIFICATE_P12 secret, a base64 .p12, opened with
-      # SIGNING_CERTIFICATE_PASSWORD. A tag must have them. Without them, as in a fork's pull
-      # request, the binary is signed ad hoc, so the rest of the job still builds and checks it.
+      # SIGNING_CERTIFICATE_PASSWORD, both in the release environment (see the job's environment).
+      # A tag must have them. Without them, as in every pull request, the binary is signed ad hoc,
+      # so the rest of the job still builds and checks it. scripts/signing-certificate.sh makes a
+      # new certificate and key if the key is lost or leaked.
       - name: Sign
         id: sign
         run: |
