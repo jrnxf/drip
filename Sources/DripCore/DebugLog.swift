@@ -151,14 +151,15 @@ public struct DebugLog {
 
 #if !os(WASI)
 extension TerminalPane {
-    /// The pane as the debug log names it: its multiplexer and id, such as `tmux:%3`.
+    /// The pane as the debug log names it: its multiplexer and id, such as `tmux:%3` or `herdr:t7`.
     public var debugName: String? {
-        tmuxPane.map { "tmux:\($0)" }
+        tmuxPane.map { "tmux:\($0)" } ?? herdrTerminal.map { "herdr:\($0)" }
     }
 
     /// The question `Terminal.isShowing` asks about the pane, without the socket.
     public var debugQuery: String? {
-        tmuxPane == nil ? nil : "tmux display-message"
+        if tmuxPane != nil { return "tmux display-message" }
+        return herdrTerminal == nil ? nil : "herdr-app ls"
     }
 }
 #endif

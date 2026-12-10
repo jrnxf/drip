@@ -81,8 +81,8 @@ A line is `time process event decision key=value ...`. `process` is `hook`, `fol
   terminal when its window is on top of a display, else `none`, whether the agent's tmux pane is in
   front, and, for a remote agent, `remote_pane_unknown=true`, since drip cannot tell which pane
   shows on another machine;
-- the tmux pane's id (`tmux:%3`), the query run to ask whether it is in front (`tmux
-  display-message`), its answer and how long it took;
+- the tmux pane's id (`tmux:%3`) or the Herdr app terminal's (`herdr:t7`), the query run to ask
+  whether it is in front (`tmux display-message` or `herdr-app ls`), its answer and how long it took;
 - for a click: what drip tried to bring forward, whether macOS refused it and why, whether
   selecting the tmux pane worked, and, for an `--on-click` command, an `on_click` line with
   `result=ok` or `result=failed` and a `reason`, never what the command printed.

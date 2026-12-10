@@ -177,8 +177,9 @@ card away. macOS names that app in the `__CFBundleIdentifier` environment variab
 starts, and drip uses it; `--activate` names another app by its bundle identifier, and
 `--activate none` leaves a card without a button click-through; on a card with a button, a click off
 the button only takes the card away. In tmux, a click also selects the pane drip ran in, in the
-terminal that shows that tmux session now, which may not be the one that started tmux. Neither needs
-a permission. A card you
+terminal that shows that tmux session now, which may not be the one that started tmux. In a terminal
+of the [Herdr app](https://herdr.dev), where `HC_TERMINAL_ID` names the terminal, a click brings the
+Herdr app forward and focuses that terminal. None of these needs a permission. A card you
 can click holds while the pointer is on it, like a card with a button, for up to 5 seconds after
 the pointer last moved, so a pointer left resting on it never keeps it there. A card that waits for
 you is always clickable: a click takes it away, even with `--activate none`. The card itself never takes focus.

@@ -348,7 +348,7 @@ public struct RemoteEvent: Equatable, Sendable {
 
     /// The variables of a session on this Mac, which an event from another machine never takes.
     static let localSessionVariables = RemoteHook.sessionVariables + [
-        "TMUX", "TMUX_PANE", CardActivation.senderVariable, ForwardedEnvironment.variable,
+        "TMUX", "TMUX_PANE", TerminalPane.herdrTerminalVariable, CardActivation.senderVariable, ForwardedEnvironment.variable,
     ]
 
     /// The environment the hook's rules read for this event: `local`, `drip follow`'s own, for the

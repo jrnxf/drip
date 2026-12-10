@@ -17,10 +17,15 @@ public enum CardActivation {
         return sender
     }
 
-    /// The app that started drip, when the environment names one with a valid bundle identifier.
+    /// The Herdr app, which shows the terminals herdr-core runs. herdr-core is a service, so no app
+    /// started the sessions in it, and macOS names none in their environment.
+    public static let herdrApp = "dev.herdr.app"
+
+    /// The app that started drip, when the environment names one with a valid bundle identifier;
+    /// else the Herdr app, in a terminal of herdr-core.
     public static func sender(in environment: [String: String]) -> String? {
-        guard let sender = environment[senderVariable], isBundleIdentifier(sender) else { return nil }
-        return sender
+        if let sender = environment[senderVariable], isBundleIdentifier(sender) { return sender }
+        return TerminalPane(environment: environment)?.herdrTerminal == nil ? nil : herdrApp
     }
 
     /// Whether `text` looks like a bundle identifier: letters, digits, hyphens and dots, such as
@@ -40,30 +45,51 @@ public enum CardActivation {
     }
 }
 
-/// The tmux pane drip runs in: a click on the card selects it once the terminal is in front, so
-/// the click lands on the session, not just the app. Any other multiplexer or terminal is a
-/// recipe for `--on-click`.
+/// The tmux pane or the Herdr app terminal drip runs in: a click on the card selects it once the
+/// terminal is in front, so the click lands on the session, not just the app. Any other multiplexer
+/// or terminal is a recipe for `--on-click`.
 public struct TerminalPane: Equatable, Sendable, Codable {
     /// tmux's server socket, the first field of `TMUX`.
     public var tmuxSocket: String?
     /// tmux's pane id, such as `%3`, from `TMUX_PANE`.
     public var tmuxPane: String?
+    /// herdr-core's address of the terminal, such as `t7`, from `HC_TERMINAL_ID`, as `herdr-app ls`
+    /// lists it.
+    public var herdrTerminal: String?
 
-    public init(tmuxSocket: String? = nil, tmuxPane: String? = nil) {
+    public init(tmuxSocket: String? = nil, tmuxPane: String? = nil, herdrTerminal: String? = nil) {
         self.tmuxSocket = tmuxSocket
         self.tmuxPane = tmuxPane
+        self.herdrTerminal = herdrTerminal
     }
 
-    /// The tmux pane the environment names; nil when it names none.
+    /// The variable herdr-core sets in each terminal it runs, to the terminal's address.
+    public static let herdrTerminalVariable = "HC_TERMINAL_ID"
+
+    /// The pane the environment names: tmux's, which is the inner one when tmux runs in a terminal
+    /// of herdr-core, else herdr-core's terminal; nil when it names none.
     public init?(environment: [String: String]) {
         func value(_ name: String) -> String? {
             environment[name].flatMap { $0.isEmpty ? nil : $0 }
         }
-        guard let pane = value("TMUX_PANE"), Self.isPaneID(pane, prefix: "%"),
-              let socket = value("TMUX")?.split(separator: ",", maxSplits: 1).first.map(String.init),
-              socket.hasPrefix("/")
-        else { return nil }
-        self.init(tmuxSocket: socket, tmuxPane: pane)
+        if let pane = value("TMUX_PANE"), Self.isPaneID(pane, prefix: "%"),
+           let socket = value("TMUX")?.split(separator: ",", maxSplits: 1).first.map(String.init),
+           socket.hasPrefix("/")
+        {
+            self.init(tmuxSocket: socket, tmuxPane: pane)
+        } else if let terminal = value(Self.herdrTerminalVariable), Self.isHerdrTerminal(terminal) {
+            self.init(herdrTerminal: terminal)
+        } else {
+            return nil
+        }
+    }
+
+    /// A herdr-core terminal address: `t`, then lowercase letters and digits only, so it is never
+    /// read as an option and needs no escaping in JSON.
+    static func isHerdrTerminal(_ text: String) -> Bool {
+        guard text.hasPrefix("t") else { return false }
+        let rest = text.dropFirst()
+        return !rest.isEmpty && rest.count <= 12 && rest.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber) }
     }
 
     /// A pane id: the prefix, then digits only, so it is never read as an option or a command.
@@ -75,12 +101,38 @@ public struct TerminalPane: Equatable, Sendable, Codable {
 
     /// The commands that bring this pane forward in its terminal, each as the program and its
     /// arguments: show the pane's window in the client attached to the pane's session, then the pane.
+    /// In the Herdr app: show the terminal's space and tab, and focus it.
     public var selectCommands: [[String]] {
+        if let terminal = herdrTerminal {
+            return [["herdr-app", "do", "agent.focus", "{\"terminal\":\"\(terminal)\"}"]]
+        }
         guard let pane = tmuxPane, let socket = tmuxSocket else { return [] }
         return [
             ["tmux", "-S", socket, "select-window", "-t", pane],
             ["tmux", "-S", socket, "select-pane", "-t", pane],
         ]
+    }
+}
+
+extension TerminalPane {
+    /// The command whose output `isShowing(herdrList:terminal:)` reads.
+    public static let herdrListCommand = ["herdr-app", "ls"]
+
+    /// Whether `herdr-app ls` output says the Herdr app's window shows `terminal`: it is in the
+    /// active tab of the active space, in any pane of that tab. Nil when the output cannot be read
+    /// or lists no such terminal, as when the window is closed.
+    public static func isShowing(herdrList output: String, terminal: String) -> Bool? {
+        guard let spaces = (try? JSONValue(parsing: output))?["spaces"]?.elements else { return nil }
+        var showing: Bool?
+        for space in spaces {
+            for tab in space["tabs"]?.elements ?? [] {
+                let holds = (tab["terminals"]?.elements ?? []).contains { $0["terminal"]?.string == terminal }
+                guard holds else { continue }
+                if space["active"] == .bool(true), tab["active"] == .bool(true) { return true }
+                showing = false
+            }
+        }
+        return showing
     }
 }
 

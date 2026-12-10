@@ -56,8 +56,12 @@ enum Terminal {
         }
     }
 
-    /// Whether the pane is the one its tmux client shows; nil when drip cannot tell, as outside tmux.
+    /// Whether the pane is the one its tmux client shows, or its terminal is in the tab the Herdr
+    /// app shows; nil when drip cannot tell, as outside both.
     static func isShowing(_ pane: TerminalPane) -> Bool? {
+        if let terminal = pane.herdrTerminal {
+            return output(TerminalPane.herdrListCommand).flatMap { TerminalPane.isShowing(herdrList: $0, terminal: terminal) }
+        }
         guard let socket = pane.tmuxSocket, let id = pane.tmuxPane,
               let output = output(["tmux", "-S", socket, "display-message", "-p", "-t", id, TerminalPane.tmuxShowingFormat])
         else { return nil }
@@ -68,8 +72,12 @@ enum Terminal {
     /// The app the pane shows in: the terminal that runs the tmux client showing the pane's session.
     /// tmux keeps the environment of the terminal that started its server, so `__CFBundleIdentifier`
     /// names that terminal even once the session is attached from another. Nil outside tmux, or when
-    /// no app runs the client.
+    /// no app runs the client. For a terminal of herdr-core, the Herdr app, when its window lists the
+    /// terminal: the session's environment may name the app that started herdr-core instead.
     static func app(showing pane: TerminalPane) -> String? {
+        if pane.herdrTerminal != nil {
+            return isShowing(pane) == nil ? nil : CardActivation.herdrApp
+        }
         guard let found = tmux(pane), let client = TerminalPane.client(for: found.session, among: found.clients)
         else { return nil }
         return app(runningProcess: client.pid)

@@ -401,8 +401,6 @@ struct DripCLI {
                 return Watching.Answer.unknown.status
             }
             pane = TerminalPane(tmuxSocket: socket, tmuxPane: id)
-        } else if environment["TMUX_PANE"] == nil {
-            pane = nil
         }
         var card = Card(preset: .info, title: "watching")
         card.pane = pane

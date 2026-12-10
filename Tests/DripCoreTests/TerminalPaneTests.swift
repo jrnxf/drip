@@ -23,8 +23,50 @@ struct TerminalPaneTests {
             == "cannot bring the agent's pane forward: tmux -S /tmp/t select-pane -t %3: no answer within 1s")
     }
 
+    @Test func herdrCoreNamesItsTerminal() throws {
+        let pane = try #require(TerminalPane(environment: ["HC_TERMINAL_ID": "t8k"]))
+        #expect(pane == TerminalPane(herdrTerminal: "t8k"))
+        #expect(pane.selectCommands == [["herdr-app", "do", "agent.focus", #"{"terminal":"t8k"}"#]])
+        // No app started herdr-core, so the Herdr app is the one a click brings forward.
+        #expect(CardActivation.sender(in: ["HC_TERMINAL_ID": "t8k"]) == "dev.herdr.app")
+        #expect(CardActivation.sender(in: ["HC_TERMINAL_ID": "t8k", "__CFBundleIdentifier": "com.apple.Terminal"])
+            == "com.apple.Terminal")
+        // tmux in a herdr-core terminal: tmux's pane is the inner one.
+        let inner = TerminalPane(environment: ["HC_TERMINAL_ID": "t8k", "TMUX": "/tmp/t,1,0", "TMUX_PANE": "%1"])
+        #expect(inner == TerminalPane(tmuxSocket: "/tmp/t", tmuxPane: "%1"))
+        // An address that could be read as an option, or break out of the JSON, names no terminal.
+        for bad in ["", "t", "7", "-t7", "t7\"}", "devbox/t7", "T7", "t" + String(repeating: "1", count: 13)] {
+            #expect(TerminalPane(environment: ["HC_TERMINAL_ID": bad]) == nil, "\(bad)")
+            #expect(CardActivation.sender(in: ["HC_TERMINAL_ID": bad]) == nil, "\(bad)")
+        }
+    }
+
+    @Test func aHerdrTerminalShowsOnlyInTheActiveTabOfTheActiveSpace() {
+        let list = """
+            {"spaces": [
+              {"id": "sp1", "name": "api", "machine": null, "active": true, "tabs": [
+                {"id": "tb1", "name": "1", "active": false, "terminals": [{"terminal": "t1", "pane": "p1"}]},
+                {"id": "tb2", "name": "2", "active": true, "terminals": [{"terminal": "t2"}, {"terminal": "t3"}]}]},
+              {"id": "sp2", "name": "web", "machine": null, "active": false, "tabs": [
+                {"id": "tb3", "name": "1", "active": true, "terminals": [{"terminal": "t4"}]}]},
+              {"id": "sp3", "name": "far", "machine": "devbox", "active": false, "tabs": [
+                {"id": "tb4", "name": "1", "active": true, "terminals": [{"terminal": "devbox/t2"}]}]}]}
+            """
+        // Both panes of the tab on screen show.
+        #expect(TerminalPane.isShowing(herdrList: list, terminal: "t2") == true)
+        #expect(TerminalPane.isShowing(herdrList: list, terminal: "t3") == true)
+        // Another tab of the space on screen, and the tab a space in the background last showed.
+        #expect(TerminalPane.isShowing(herdrList: list, terminal: "t1") == false)
+        #expect(TerminalPane.isShowing(herdrList: list, terminal: "t4") == false)
+        // A terminal the window does not hold, as one attached from another terminal app: no answer.
+        #expect(TerminalPane.isShowing(herdrList: list, terminal: "t9") == nil)
+        #expect(TerminalPane.isShowing(herdrList: "", terminal: "t2") == nil)
+        #expect(TerminalPane.isShowing(herdrList: "[]", terminal: "t2") == nil)
+    }
+
     @Test func otherTerminalsAndMultiplexersAreLeftToAClickCommand() {
-        // WezTerm and herdr name their panes, but drip selects only tmux's: --on-click does the rest.
+        // WezTerm and herdr's terminal app name their panes, but drip selects only tmux's and the
+        // Herdr app's: --on-click does the rest.
         for environment in [
             ["WEZTERM_PANE": "12"], ["HERDR_ENV": "1", "HERDR_PANE_ID": "w1:p2", "HERDR_TAB_ID": "w1:t2"],
         ] {
@@ -76,6 +118,11 @@ struct TerminalPaneTests {
         let nowhere = try CardResolver(environment: try EnvironmentSettings(environment: ["TMUX": "/tmp/t,1,0", "TMUX_PANE": "%2"]))
             .resolve(kind: "ok", title: "built", flags: CardFlags())
         #expect(nowhere.pane == nil)
+        // A terminal of herdr-core: the Herdr app is the sender, so the card keeps the terminal.
+        let herdr = try CardResolver(environment: try EnvironmentSettings(environment: ["HC_TERMINAL_ID": "t8k"]))
+            .resolve(kind: "ok", title: "built", flags: CardFlags())
+        #expect(herdr.activate == "dev.herdr.app")
+        #expect(herdr.pane?.herdrTerminal == "t8k")
     }
 
     @Test func aTicketSaysWhenItWasQueued() {
