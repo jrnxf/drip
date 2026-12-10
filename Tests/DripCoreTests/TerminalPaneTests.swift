@@ -34,8 +34,11 @@ struct TerminalPaneTests {
         // tmux in a herdr-core terminal: tmux's pane is the inner one.
         let inner = TerminalPane(environment: ["HC_TERMINAL_ID": "t8k", "TMUX": "/tmp/t,1,0", "TMUX_PANE": "%1"])
         #expect(inner == TerminalPane(tmuxSocket: "/tmp/t", tmuxPane: "%1"))
+        // The Herdr app still shows that tmux, so a click brings it forward.
+        #expect(CardActivation.sender(in: ["HC_TERMINAL_ID": "t8k", "TMUX": "/tmp/t,1,0", "TMUX_PANE": "%1"])
+            == "dev.herdr.app")
         // An address that could be read as an option, or break out of the JSON, names no terminal.
-        for bad in ["", "t", "7", "-t7", "t7\"}", "devbox/t7", "T7", "t" + String(repeating: "1", count: 13)] {
+        for bad in ["", "t", "7", "-t7", "t7\"}", "remote1/t7", "T7", "t" + String(repeating: "1", count: 13)] {
             #expect(TerminalPane(environment: ["HC_TERMINAL_ID": bad]) == nil, "\(bad)")
             #expect(CardActivation.sender(in: ["HC_TERMINAL_ID": bad]) == nil, "\(bad)")
         }
@@ -49,8 +52,8 @@ struct TerminalPaneTests {
                 {"id": "tb2", "name": "2", "active": true, "terminals": [{"terminal": "t2"}, {"terminal": "t3"}]}]},
               {"id": "sp2", "name": "web", "machine": null, "active": false, "tabs": [
                 {"id": "tb3", "name": "1", "active": true, "terminals": [{"terminal": "t4"}]}]},
-              {"id": "sp3", "name": "far", "machine": "devbox", "active": false, "tabs": [
-                {"id": "tb4", "name": "1", "active": true, "terminals": [{"terminal": "devbox/t2"}]}]}]}
+              {"id": "sp3", "name": "far", "machine": "remote1", "active": false, "tabs": [
+                {"id": "tb4", "name": "1", "active": true, "terminals": [{"terminal": "remote1/t2"}]}]}]}
             """
         // Both panes of the tab on screen show.
         #expect(TerminalPane.isShowing(herdrList: list, terminal: "t2") == true)

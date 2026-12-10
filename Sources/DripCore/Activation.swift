@@ -22,10 +22,13 @@ public enum CardActivation {
     public static let herdrApp = "dev.herdr.app"
 
     /// The app that started drip, when the environment names one with a valid bundle identifier;
-    /// else the Herdr app, in a terminal of herdr-core.
+    /// else the Herdr app, in a terminal of herdr-core, also when tmux runs in that terminal.
     public static func sender(in environment: [String: String]) -> String? {
         if let sender = environment[senderVariable], isBundleIdentifier(sender) { return sender }
-        return TerminalPane(environment: environment)?.herdrTerminal == nil ? nil : herdrApp
+        guard let terminal = environment[TerminalPane.herdrTerminalVariable],
+              TerminalPane.isHerdrTerminal(terminal)
+        else { return nil }
+        return herdrApp
     }
 
     /// Whether `text` looks like a bundle identifier: letters, digits, hyphens and dots, such as

@@ -472,9 +472,11 @@ public struct EnvironmentSettings: Equatable {
     public var whenFocused: WhenFocused?
     /// Seconds without the keyboard or mouse after which drip takes you to be away from the screen.
     public var awayAfter: Double?
-    /// The bundle identifier of the app drip was run from, from `__CFBundleIdentifier`.
+    /// The bundle identifier of the app drip was run from, from `__CFBundleIdentifier`, else the
+    /// Herdr app when `HC_TERMINAL_ID` names a terminal of herdr-core.
     public var sender: String?
-    /// The tmux pane drip was run in, from `TMUX` and `TMUX_PANE`.
+    /// The tmux pane drip was run in, from `TMUX` and `TMUX_PANE`, else the herdr-core terminal,
+    /// from `HC_TERMINAL_ID`.
     public var pane: TerminalPane?
     /// The variables `DRIP_FORWARD_ENV` names, which a click's `--on-click` command reads.
     public var forwarded: [String: String] = [:]

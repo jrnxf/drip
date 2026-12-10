@@ -72,12 +72,10 @@ enum Terminal {
     /// The app the pane shows in: the terminal that runs the tmux client showing the pane's session.
     /// tmux keeps the environment of the terminal that started its server, so `__CFBundleIdentifier`
     /// names that terminal even once the session is attached from another. Nil outside tmux, or when
-    /// no app runs the client. For a terminal of herdr-core, the Herdr app, when its window lists the
-    /// terminal: the session's environment may name the app that started herdr-core instead.
+    /// no app runs the client. For a terminal of herdr-core, the Herdr app, without a call to
+    /// `herdr-app ls`: the session's environment may name the app that started herdr-core instead.
     static func app(showing pane: TerminalPane) -> String? {
-        if pane.herdrTerminal != nil {
-            return isShowing(pane) == nil ? nil : CardActivation.herdrApp
-        }
+        if pane.herdrTerminal != nil { return CardActivation.herdrApp }
         guard let found = tmux(pane), let client = TerminalPane.client(for: found.session, among: found.clients)
         else { return nil }
         return app(runningProcess: client.pid)
