@@ -212,8 +212,12 @@ extension AgentHook {
             return nil
         }
         var card = try resolver.resolve(kind: event.kind, title: title, flags: flags)
-        // A remote card's click runs only `drip follow --on-click`, never anything from the event.
-        if let origin { card.onClick = origin.click }
+        // A remote card's click runs only `drip follow --on-click`, never anything from the event,
+        // and it asks no `--showing` command.
+        if let origin {
+            card.onClick = origin.click
+            card.showing = nil
+        }
         if let id = card.id {
             if card.waits {
                 try? state.noteWaiting(id: id, tool: event.waitsOn, now: surroundings.now())

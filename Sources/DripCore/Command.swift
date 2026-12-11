@@ -589,7 +589,7 @@ public struct HookCommand: ParsableCommand {
     @OptionGroup var click: ClickOptions
 
     @Option(help: ArgumentHelp(
-        "A shell command that says whether the agent's terminal shows now, for when_focused: exit 0 when it shows, 1 when not. It reads the card on stdin as one line of JSON, as --on-click does, and has 1 second.",
+        "A shell command that says whether the agent's terminal shows now, for when_focused: exit 0 when it shows, 1 when not. It reads the card on stdin as one line of JSON, as --on-click does, and has 1 second. drip asks it only while the card's app is in front: name that app with --activate where drip cannot tell it.",
         valueName: "command"))
     var showing: String?
 

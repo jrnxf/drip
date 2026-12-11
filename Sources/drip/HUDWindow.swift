@@ -267,7 +267,7 @@ struct HUDDisplay: CardDisplay {
     func paneShowing(_ card: Card) -> Bool? {
         ShowingCommand.combine(
             tmux: card.pane.flatMap(Terminal.isShowing),
-            command: card.showing.map { showing in { Terminal.isShowing(showing, for: card) } })
+            command: card.showing.map { showing in { ShowingCommand.ask(showing, for: card) } })
     }
 
     /// Ends `NSApplication.run()`. `stop` takes effect only after the next event, so post one.

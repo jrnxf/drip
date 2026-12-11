@@ -1,4 +1,5 @@
 import DripCore
+import Foundation
 import Testing
 
 /// `drip hook --showing`: the command that says whether the agent's terminal shows now.
@@ -32,9 +33,7 @@ struct ShowingTests {
 
     #if !os(WASI) // Spawns processes, which WebAssembly cannot.
     func ask(_ command: String, card: Card = Card(preset: .ok, title: "done")) -> Bool? {
-        let showing = OnClick(command: command, environment: ["HC_TERMINAL_ID": "t7"])
-        return ShowingCommand.answer(TimedCommand.run(
-            ["/bin/sh", "-c", showing.command], input: showing.payload(for: card), timeout: ShowingCommand.timeout))
+        ShowingCommand.ask(OnClick(command: command, environment: ["HC_TERMINAL_ID": "t7"]), for: card)
     }
 
     @Test func exitZeroShowsExitOneDoesNotAndAnythingElseCannotTell() {
@@ -44,7 +43,9 @@ struct ShowingTests {
         #expect(ask("kill -9 $$") == nil)
         #expect(ask("no-such-command-for-drip") == nil)
         // Slower than the timeout: no answer, and the card is not held up for long.
+        let start = Date()
         #expect(ask("sleep 5") == nil)
+        #expect(Date().timeIntervalSince(start) < ShowingCommand.timeout + 0.5)
     }
 
     @Test func theCommandReadsTheForwardedTerminalOnStdin() {

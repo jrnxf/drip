@@ -64,13 +64,6 @@ enum Terminal {
         return TerminalPane.isShowing(tmuxDisplay: output)
     }
 
-    /// Whether the `--showing` command says the agent's terminal shows: it runs with `/bin/sh -c`,
-    /// the card's payload on its stdin, for up to `ShowingCommand.timeout` seconds.
-    static func isShowing(_ showing: OnClick, for card: Card) -> Bool? {
-        ShowingCommand.answer(TimedCommand.run(
-            ["/bin/sh", "-c", showing.command], input: showing.payload(for: card), timeout: ShowingCommand.timeout))
-    }
-
     #if canImport(AppKit)
     /// The app the pane shows in: the terminal that runs the tmux client showing the pane's session.
     /// tmux keeps the environment of the terminal that started its server, so `__CFBundleIdentifier`

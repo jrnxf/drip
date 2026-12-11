@@ -16,6 +16,16 @@ public enum ShowingCommand {
         case let .failure(failure): return failure.exitStatus == 1 ? false : nil
         }
     }
+
+    /// How long the command may take to end after the timeout's SIGTERM, before SIGKILL: short, so
+    /// the card waits about `timeout` seconds at most.
+    public static let grace = 0.1
+
+    /// Runs the command with `/bin/sh -c` and the card's payload on stdin, and reads its answer.
+    public static func ask(_ showing: OnClick, for card: Card) -> Bool? {
+        answer(TimedCommand.run(
+            ["/bin/sh", "-c", showing.command], input: showing.payload(for: card), timeout: timeout, grace: grace))
+    }
     #endif
 
     /// Whether the agent's terminal shows, from tmux's answer about its pane and the command's.
