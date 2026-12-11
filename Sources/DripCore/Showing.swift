@@ -7,6 +7,7 @@ public enum ShowingCommand {
     /// up, and one that takes longer cannot tell.
     public static let timeout = 1.0
 
+    #if !os(WASI) // Spawns processes, which WebAssembly cannot.
     /// What the command's end says: exit 0 that the terminal shows, exit 1 that it does not, and
     /// anything else, a timeout too, that it cannot tell.
     public static func answer(_ result: Result<String, TimedCommand.Failure>) -> Bool? {
@@ -15,6 +16,7 @@ public enum ShowingCommand {
         case let .failure(failure): return failure.exitStatus == 1 ? false : nil
         }
     }
+    #endif
 
     /// Whether the agent's terminal shows, from tmux's answer about its pane and the command's.
     /// Either one saying no is enough. The command runs only when tmux did not already say no, and
