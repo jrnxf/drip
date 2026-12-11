@@ -136,6 +136,7 @@ public struct CardResolver {
         card.activate = CardActivation.target(flag: flags.activate, sender: environment.sender)
         card.pane = flags.activate == nil && card.activate != nil ? environment.pane : nil
         card.onClick = flags.onClick.map { OnClick(command: $0, environment: environment.forwarded) }
+        card.showing = flags.showing.map { OnClick(command: $0, environment: environment.forwarded) }
         // A card that stays and a question of any kind wait for you. A time from the command line,
         // the environment or the preset makes them count down instead.
         if flags.stay || card.asksQuestion, flags.seconds == nil, environment.seconds == nil,

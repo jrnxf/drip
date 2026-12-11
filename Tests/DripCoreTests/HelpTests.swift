@@ -9,7 +9,7 @@ struct HelpTests {
         "--detail": ["x"], "-d": ["x"], "--seconds": ["3"], "-s": ["3"], "--sound": ["none"], "--icon": ["none"],
         "--color": ["red"], "--open": ["https://example.com"], "--button": ["Go", "--open", "https://example.com"],
         "--yes": ["Go"], "--no": ["Stop", "--yes", "Go"], "--id": ["a"], "--activate": ["com.apple.Terminal"],
-        "--on-click": ["true"], "--min-turn": ["5"], "--pane": ["%1"],
+        "--on-click": ["true"], "--showing": ["true"], "--min-turn": ["5"], "--pane": ["%1"],
         "--app": ["com.apple.Terminal"], "--max-age": ["1h"], "--queue": ["/home/user/queue"], "-n": ["5"],
     ]
 

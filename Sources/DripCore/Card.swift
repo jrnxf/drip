@@ -275,6 +275,9 @@ public struct Card: Equatable, Sendable, Codable {
     public var pane: TerminalPane?
     /// The command a click on the card runs, after it brings `activate` forward; nil for none.
     public var onClick: OnClick?
+    /// The command that says whether the agent's terminal shows now, from `drip hook --showing`,
+    /// with the same payload as `onClick`; nil for none.
+    public var showing: OnClick?
     /// Set for a card that waits for you rather than counting down `seconds`: it stays until it is
     /// clicked or replaced, and gives way to a card waiting for its turn, but never stays longer
     /// than this. Nil for a card that counts down.

@@ -14,10 +14,14 @@ public enum TimedCommand {
     public struct Failure: Error, Equatable {
         public var stderr: String
         public var reason: String
+        /// The status the command exited with; nil when it did not exit on its own, as when it was
+        /// killed, timed out or never started.
+        public var exitStatus: Int32?
 
-        public init(stderr: String, reason: String) {
+        public init(stderr: String, reason: String, exitStatus: Int32? = nil) {
             self.stderr = stderr
             self.reason = reason
+            self.exitStatus = exitStatus
         }
     }
 
@@ -124,7 +128,7 @@ public enum TimedCommand {
         let signal = status & 0x7F, code = (status >> 8) & 0xFF
         guard status != -1, signal == 0, code == 0 else {
             let reason = status == -1 ? "lost track of it" : signal == 0 ? "exit status \(code)" : "killed by signal \(signal)"
-            return .failure(Failure(stderr: stderr, reason: reason))
+            return .failure(Failure(stderr: stderr, reason: reason, exitStatus: status != -1 && signal == 0 ? code : nil))
         }
         return .success(String(decoding: said[output[0]] ?? [], as: UTF8.self))
     }

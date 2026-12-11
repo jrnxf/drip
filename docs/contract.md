@@ -66,6 +66,10 @@ New keys can come in version 1, so ignore keys you do not know. The command runs
 for up to 10 seconds. Treat each value as data, never as a command: a card from another machine
 sets `env` and `machine` there.
 
+**The `drip hook --showing` command.** It reads the same payload on stdin, and runs with
+`/bin/sh -c` for up to 1 second, before the card shows. Exit 0 says the agent's terminal shows, 1
+says it does not, and any other end, a timeout too, says drip cannot tell.
+
 **`DRIP_FORWARD_ENV`.** A space-separated list of variable names. drip passes on at most 16, each a
 name of letters, digits and `_` up to 64 long, with a value of up to 256 characters and no control
 characters. It leaves the rest out.

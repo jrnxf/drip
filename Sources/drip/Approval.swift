@@ -50,10 +50,11 @@ final class ApprovalWatch {
     }
 
     /// Takes the card away when the agent's terminal came to the front: its prompt shows only once
-    /// the hook returns.
+    /// the hook returns. It asks tmux, not the `--showing` command: this look runs each second on
+    /// the main thread, and a command that cannot tell now and then would read as an arrival.
     private func look() {
         var front = display.front(of: card)
-        if front.pane == nil, front.app { front.pane = display.paneShowing(card) }
+        if front.pane == nil, front.app { front.pane = card.pane.flatMap(Terminal.isShowing) }
         guard arrival.arrived(front) else { return }
         looking?.invalidate()
         dismiss()
