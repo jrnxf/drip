@@ -156,6 +156,7 @@ public struct CardHistory {
             kept.detail = card.detail.map { CardText.truncate($0, limit: Self.textLimit) }
             // A click command is the caller's, for this card only: history never runs one.
             kept.onClick = nil
+            kept.showing = nil
             return try HistoryListing.json(HistoryEntry(time: time, missed: missed, card: kept, shown: shown(card)))
         }
         try StateFiles.locked(path) {
@@ -293,6 +294,7 @@ public enum HistoryListing {
         var card = entry.card
         if card.action?.open == nil { card.action = nil }
         card.onClick = nil
+        card.showing = nil
         return card
     }
 }

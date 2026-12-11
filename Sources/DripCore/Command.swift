@@ -372,15 +372,18 @@ public struct CardFlags: Equatable {
     public var activate: String?
     /// The shell command a click on the card runs.
     public var onClick: String?
+    /// The shell command that says whether the agent's terminal shows now.
+    public var showing: String?
 
     public init(
         detail: String? = nil, seconds: Double? = nil, sound: Sound? = nil, icon: Icon? = nil,
         color: CardColor? = nil, size: CardSize? = nil, motion: Motion? = nil, stay: Bool = false,
         wait: Bool = false, quiet: Bool = false,
         open: String? = nil, button: String? = nil, decline: String? = nil, id: String? = nil, activate: String? = nil,
-        onClick: String? = nil
+        onClick: String? = nil, showing: String? = nil
     ) {
         self.onClick = onClick
+        self.showing = showing
         self.open = open
         self.button = button
         self.decline = decline
@@ -585,6 +588,11 @@ public struct HookCommand: ParsableCommand {
 
     @OptionGroup var click: ClickOptions
 
+    @Option(help: ArgumentHelp(
+        "A shell command that says whether the agent's terminal shows now, for when_focused: exit 0 when it shows, 1 when not. It reads the card on stdin as one line of JSON, as --on-click does, and has 1 second. drip asks it only while the card's app is in front: name that app with --activate where drip cannot tell it.",
+        valueName: "command"))
+    var showing: String?
+
     @Flag(help: "Never print warnings.")
     var quiet = false
 
@@ -602,10 +610,13 @@ public struct HookCommand: ParsableCommand {
         CardFlags(
             seconds: look.seconds, sound: look.sound,
             icon: look.icon.map { $0.resolved(from: FileManager.default.currentDirectoryPath) }, color: look.color,
-            quiet: quiet, activate: click.activate, onClick: click.onClick)
+            quiet: quiet, activate: click.activate, onClick: click.onClick, showing: showing)
     }
 
     public func validate() throws {
+        if let showing, showing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            throw ValidationError("--showing needs a command")
+        }
         if agentName == nil {
             throw ValidationError("missing the agent: drip hook claude, drip hook codex or drip hook gemini")
         }

@@ -212,8 +212,12 @@ extension AgentHook {
             return nil
         }
         var card = try resolver.resolve(kind: event.kind, title: title, flags: flags)
-        // A remote card's click runs only `drip follow --on-click`, never anything from the event.
-        if let origin { card.onClick = origin.click }
+        // A remote card's click runs only `drip follow --on-click`, never anything from the event,
+        // and it asks no `--showing` command.
+        if let origin {
+            card.onClick = origin.click
+            card.showing = nil
+        }
         if let id = card.id {
             if card.waits {
                 try? state.noteWaiting(id: id, tool: event.waitsOn, now: surroundings.now())
@@ -296,6 +300,13 @@ extension AgentHook {
         return !lines.isEmpty && rest.isEmpty
     }
 
+    /// What drip asks to learn whether `card`'s terminal shows, for the debug log: tmux, the
+    /// `--showing` command, or both; nil for neither.
+    static func debugQuery(_ card: Card) -> String? {
+        let asked = [card.pane?.debugQuery, card.showing == nil ? nil : "showing_command"].compactMap { $0 }
+        return asked.isEmpty ? nil : asked.joined(separator: "+")
+    }
+
     /// Where the terminal is for `card`, asking about its pane only when that decides it: the
     /// terminal app in front, and you at it.
     static func look(at card: Card, surroundings: Surroundings, awayAfter: Double) -> WhenFocused.Front {
@@ -353,7 +364,7 @@ extension AgentHook {
             front.pane = surroundings.paneShowing(card)
             if log.enabled {
                 query = [
-                    ("query", card.pane.flatMap(\.debugQuery)),
+                    ("query", Self.debugQuery(card)),
                     ("answer", front.pane.map { $0 ? "showing" : "not_showing" } ?? "unknown"),
                     ("query_ms", "\(Int(Date().timeIntervalSince(asked) * 1000))"),
                 ]
