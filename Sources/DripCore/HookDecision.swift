@@ -296,6 +296,13 @@ extension AgentHook {
         return !lines.isEmpty && rest.isEmpty
     }
 
+    /// What drip asks to learn whether `card`'s terminal shows, for the debug log: tmux, the
+    /// `--showing` command, or both; nil for neither.
+    static func debugQuery(_ card: Card) -> String? {
+        let asked = [card.pane?.debugQuery, card.showing == nil ? nil : "showing_command"].compactMap { $0 }
+        return asked.isEmpty ? nil : asked.joined(separator: "+")
+    }
+
     /// Where the terminal is for `card`, asking about its pane only when that decides it: the
     /// terminal app in front, and you at it.
     static func look(at card: Card, surroundings: Surroundings, awayAfter: Double) -> WhenFocused.Front {
@@ -353,7 +360,7 @@ extension AgentHook {
             front.pane = surroundings.paneShowing(card)
             if log.enabled {
                 query = [
-                    ("query", card.pane.flatMap(\.debugQuery)),
+                    ("query", Self.debugQuery(card)),
                     ("answer", front.pane.map { $0 ? "showing" : "not_showing" } ?? "unknown"),
                     ("query_ms", "\(Int(Date().timeIntervalSince(asked) * 1000))"),
                 ]

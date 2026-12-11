@@ -64,7 +64,7 @@ struct TimedCommandTests {
 
     @Test func aCommandThatFailsSaysHowAndWhatItWroteToStderr() {
         #expect(TimedCommand.run(["sh", "-c", "echo out; echo nope >&2; exit 3"], timeout: 5)
-            == .failure(TimedCommand.Failure(stderr: "nope\n", reason: "exit status 3")))
+            == .failure(TimedCommand.Failure(stderr: "nope\n", reason: "exit status 3", exitStatus: 3)))
         #expect(TimedCommand.run(["sh", "-c", "kill -TERM $$"], timeout: 5)
             == .failure(TimedCommand.Failure(stderr: "", reason: "killed by signal \(SIGTERM)")))
         guard case let .failure(missing) = TimedCommand.run(["drip-no-such-program"], timeout: 5) else {
