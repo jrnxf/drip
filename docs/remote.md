@@ -131,8 +131,8 @@ jq -n --arg title "$message" '{title: $title, kind: "fail"}' | drip-remote-hook 
 
 The hook does not read the JSON. It prints nothing and exits 0, as it does for an agent, also for
 JSON that drip cannot read. It drops input over 64 KB, and input that does not start with `{`, such
-as plain text. It waits 5 seconds at most for stdin to end, and drops what it read by then, so
-close stdin when the JSON is written. Only `drip follow`'s log on the Mac says why a card did not
+as plain text. It reads stdin to its end, as `jq` does: a caller that keeps stdin open, such as a
+server that starts the hook, passes the JSON as the argument. Only `drip follow`'s log on the Mac says why a card did not
 show. With no argument and a terminal on stdin, the hook prints its usage and
 reads nothing.
 

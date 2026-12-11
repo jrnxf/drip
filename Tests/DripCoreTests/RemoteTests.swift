@@ -471,11 +471,6 @@ struct RemoteFollowTests {
         #expect(try hook(["card"], stdin: "", environment: machine) == 0)
         // Plain text is no card: drip follow would only refuse it.
         #expect(try hook(["card"], stdin: "Tests passed\n", environment: machine) == 0)
-        // A caller that never closes stdin holds the hook up a few seconds at most, and what it
-        // read by then is dropped, as it may be cut short.
-        let start = Date()
-        #expect(try hook(["card"], stdin: #"{"title":"Never closed"}"#, closeStdin: false, environment: machine) == 0)
-        #expect(Date().timeIntervalSince(start) < Double(RemoteHook.stdinWait) + 4)
         let lines = queueLines()
         #expect(lines.count == 2)
         var stream = FollowReader.Stream(position: nil)
