@@ -1,5 +1,4 @@
 import DripCore
-import Foundation
 import Testing
 
 /// `drip hook --showing`: the command that says whether the agent's terminal shows now.
@@ -43,9 +42,8 @@ struct ShowingTests {
         #expect(ask("kill -9 $$") == nil)
         #expect(ask("no-such-command-for-drip") == nil)
         // Slower than the timeout: no answer, and the card is not held up for long.
-        let start = Date()
-        #expect(ask("sleep 5") == nil)
-        #expect(Date().timeIntervalSince(start) < ShowingCommand.timeout + 0.5)
+        let took = ContinuousClock().measure { #expect(ask("sleep 5") == nil) }
+        #expect(took < .milliseconds(Int(ShowingCommand.timeout * 1000) + 500))
     }
 
     @Test func theCommandReadsTheForwardedTerminalOnStdin() {
