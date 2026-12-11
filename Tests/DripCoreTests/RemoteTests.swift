@@ -308,7 +308,7 @@ struct RemoteFollowTests {
             """)
         // The tools the hook runs and no flock, as on macOS and with busybox.
         try FileManager.default.createDirectory(atPath: "\(root)/noflock", withIntermediateDirectories: true)
-        for tool in ["dirname", "mkdir", "mktemp", "wc", "tr", "sed", "cut", "uname", "date", "ls", "cat", "mv", "rm", "sleep", "kill"] {
+        for tool in ["dirname", "mkdir", "mktemp", "wc", "tr", "sed", "cut", "uname", "date", "ls", "cat", "mv", "rm", "sleep", "kill", "head"] {
             guard let path = ["/usr/bin", "/bin"].map({ "\($0)/\(tool)" }).first(where: FileManager.default.isExecutableFile) else {
                 continue
             }
@@ -469,6 +469,13 @@ struct RemoteFollowTests {
         let big = #"{"title":""# + String(repeating: "x", count: RemoteCard.inputLimit) + #""}"#
         #expect(try hook(["card"], stdin: big, environment: machine) == 0)
         #expect(try hook(["card"], stdin: "", environment: machine) == 0)
+        // Plain text is no card: drip follow would only refuse it.
+        #expect(try hook(["card"], stdin: "Tests passed\n", environment: machine) == 0)
+        // A caller that never closes stdin holds the hook up a few seconds at most, and what it
+        // read by then is dropped, as it may be cut short.
+        let start = Date()
+        #expect(try hook(["card"], stdin: #"{"title":"Never closed"}"#, closeStdin: false, environment: machine) == 0)
+        #expect(Date().timeIntervalSince(start) < Double(RemoteHook.stdinWait) + 4)
         let lines = queueLines()
         #expect(lines.count == 2)
         var stream = FollowReader.Stream(position: nil)

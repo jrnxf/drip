@@ -21,6 +21,9 @@ public enum RemoteHook {
     /// which only a click's `--on-click` command reads.
     public static let sessionVariables = ["DRIP_HOOK", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT"]
 
+    /// How long the hook waits for stdin to end, so a caller that never closes it is not held up.
+    public static let stdinWait = 5
+
     /// `drip-remote-hook`, as `drip follow --hook-script` prints it: POSIX sh, for a machine without drip.
     /// It never fails or holds up the agent's turn: it prints nothing and exits 0 whatever happens.
     public static var script: String {
@@ -53,12 +56,31 @@ public enum RemoteHook {
             # is ok, warn, fail, info or a preset of the Mac's config. An open gets an Open button,
             # and only an http or https URL is accepted. A card with an id replaces the last card of
             # that id from this machine. A card with stay true waits there until it is clicked.
-            # Input over \#(RemoteCard.inputLimit / 1024) KB is dropped.
+            # Input over \#(RemoteCard.inputLimit / 1024) KB, or that does not start with {, is dropped. Close
+            # stdin when the JSON is written: the hook waits \#(stdinWait) seconds at most for its end.
             #
             # It never fails or holds up the caller: it prints nothing and exits 0, for JSON that
             # drip follow cannot read too, which only drip follow's log on the Mac tells of. The one
             # exception is a card with no argument and a terminal on stdin: it prints its usage and
             # reads nothing.
+
+            # Runs a command on stdin for $1 seconds at most, so a caller that never closes stdin
+            # does not hold the hook up. A job in the background reads /dev/null unless it is given
+            # stdin, so the command reads it as fd 3.
+            in_time() {
+                seconds=$1
+                shift
+                exec 3<&0
+                "$@" <&3 &
+                reader=$!
+                (sleep "$seconds"; kill "$reader") 3<&- >/dev/null 2>&1 &
+                watcher=$!
+                wait "$reader"
+                read_status=$?
+                kill "$watcher" 2>/dev/null
+                exec 3<&-
+                return "$read_status"
+            }
 
             drip_queue() {
                 case ${1-} in
@@ -90,12 +112,21 @@ public enum RemoteHook {
                 mkdir -p "$dir" || return 1
                 event=$(mktemp "$dir/.event.XXXXXX") || return 1
                 trap 'rm -f "$event" "$event.payload"; [ -z "${held-}" ] || rm -rf "$held"' EXIT
-                if [ "$payload_arg" -eq 1 ]; then printf '%s' "$payload"; else cat; fi >"$event.payload" || return 1
-                size=$(wc -c <"$event.payload" | tr -d ' ')
-                # drip reads up to 4 MB of payload, and \#(RemoteCard.inputLimit / 1024) KB of a card.
+                # drip reads up to 4 MB of payload, and \#(RemoteCard.inputLimit / 1024) KB of a card. The hook reads
+                # one byte more, to tell input that is too big, and never copies the rest.
                 limit=4194304
                 [ -n "$agent" ] || limit=\#(RemoteCard.inputLimit)
+                if [ "$payload_arg" -eq 1 ]; then
+                    printf '%s' "$payload" | head -c $((limit + 1)) >"$event.payload" || return 1
+                else
+                    in_time \#(stdinWait) head -c $((limit + 1)) >"$event.payload" || return 1
+                fi
+                size=$(wc -c <"$event.payload" | tr -d ' ')
                 [ "$size" -gt 0 ] && [ "$size" -le "$limit" ] || return 1
+                # A card is one JSON object: plain text would only be refused on the Mac.
+                if [ -z "$agent" ]; then
+                    [ "$(tr -d ' \t\r\n' <"$event.payload" | head -c 1)" = "{" ] || return 1
+                fi
                 # Letters, digits and . _ - only, starting with a letter or digit, as a host name may be.
                 machine=$(printf '%s' "${DRIP_MACHINE:-$(uname -n)}" | tr -cd 'A-Za-z0-9._-' | sed 's/^[^A-Za-z0-9]*//' | cut -c 1-64)
                 {
@@ -217,7 +248,8 @@ public enum RemoteHook {
                     esac
                 done
             fi
-            [ "$argument" -eq 1 ] || [ -t 0 ] || cat >/dev/null 2>&1
+            # The queue read stdin to its end, or waited \#(stdinWait) seconds for it, so 1 more is enough.
+            [ "$argument" -eq 1 ] || [ -t 0 ] || in_time 1 cat >/dev/null 2>&1
             exit 0
 
             """#
