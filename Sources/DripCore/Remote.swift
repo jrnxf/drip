@@ -53,7 +53,8 @@ public enum RemoteHook {
             # is ok, warn, fail, info or a preset of the Mac's config. An open gets an Open button,
             # and only an http or https URL is accepted. A card with an id replaces the last card of
             # that id from this machine. A card with stay true waits there until it is clicked.
-            # Input over \#(RemoteCard.inputLimit / 1024) KB is dropped.
+            # Input over \#(RemoteCard.inputLimit / 1024) KB, or that does not start with {, is dropped. The hook
+            # reads stdin to its end: a caller that keeps stdin open passes the JSON as the argument.
             #
             # It never fails or holds up the caller: it prints nothing and exits 0, for JSON that
             # drip follow cannot read too, which only drip follow's log on the Mac tells of. The one
@@ -90,12 +91,21 @@ public enum RemoteHook {
                 mkdir -p "$dir" || return 1
                 event=$(mktemp "$dir/.event.XXXXXX") || return 1
                 trap 'rm -f "$event" "$event.payload"; [ -z "${held-}" ] || rm -rf "$held"' EXIT
-                if [ "$payload_arg" -eq 1 ]; then printf '%s' "$payload"; else cat; fi >"$event.payload" || return 1
-                size=$(wc -c <"$event.payload" | tr -d ' ')
-                # drip reads up to 4 MB of payload, and \#(RemoteCard.inputLimit / 1024) KB of a card.
+                # drip reads up to 4 MB of payload, and \#(RemoteCard.inputLimit / 1024) KB of a card. The hook reads
+                # one byte more, to tell input that is too big, and never copies the rest.
                 limit=4194304
                 [ -n "$agent" ] || limit=\#(RemoteCard.inputLimit)
+                if [ "$payload_arg" -eq 1 ]; then
+                    printf '%s' "$payload" | head -c $((limit + 1)) >"$event.payload" || return 1
+                else
+                    head -c $((limit + 1)) >"$event.payload" || return 1
+                fi
+                size=$(wc -c <"$event.payload" | tr -d ' ')
                 [ "$size" -gt 0 ] && [ "$size" -le "$limit" ] || return 1
+                # A card is one JSON object: plain text would only be refused on the Mac.
+                if [ -z "$agent" ]; then
+                    [ "$(tr -d ' \t\r\n' <"$event.payload" | head -c 1)" = "{" ] || return 1
+                fi
                 # Letters, digits and . _ - only, starting with a letter or digit, as a host name may be.
                 machine=$(printf '%s' "${DRIP_MACHINE:-$(uname -n)}" | tr -cd 'A-Za-z0-9._-' | sed 's/^[^A-Za-z0-9]*//' | cut -c 1-64)
                 {

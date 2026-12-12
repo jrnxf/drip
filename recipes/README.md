@@ -24,6 +24,7 @@ in full, says which file it goes in, and says how to merge it by hand.
 | Recipe | What it does |
 | --- | --- |
 | [click-herdr](click-herdr/) | A click focuses the herdr tab and pane |
+| [click-herdr-app](click-herdr-app/) | No card while you look at the agent's tab in the Herdr app, and a click shows its terminal |
 | [click-wezterm](click-wezterm/) | A click focuses the WezTerm pane |
 | [click-ghostty-spaces](click-ghostty-spaces/) | A click focuses the Ghostty terminal across Spaces |
 | [quiet-while-watching](quiet-while-watching/) | Run a command only when you are not watching, with `drip watching` |

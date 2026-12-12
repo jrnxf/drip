@@ -94,17 +94,20 @@ struct OnClickTests {
     }
 
     #if !os(WASI) // Files, and processes, which WebAssembly cannot start.
+    /// Nor a `--showing` command, which is the caller's too.
     @Test func historyNeverKeepsOrReplaysAClickCommand() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("drip-onclick-\(UUID().uuidString)").path
         defer { try? FileManager.default.removeItem(atPath: directory) }
         let history = CardHistory(path: "\(directory)/history.jsonl")
         var card = make("ok", "built")
         card.onClick = OnClick(command: "my-focus")
+        card.showing = OnClick(command: "my-check")
         try history.record([card], missed: true)
         let text = try String(contentsOfFile: history.path, encoding: .utf8)
-        #expect(!text.contains("my-focus"))
+        #expect(!text.contains("my-focus") && !text.contains("my-check"))
         #expect(history.entries().first?.card.onClick == nil)
-        #expect(HistoryListing.replay(HistoryEntry(time: Date(), missed: true, card: card)).onClick == nil)
+        let replayed = HistoryListing.replay(HistoryEntry(time: Date(), missed: true, card: card))
+        #expect(replayed.onClick == nil && replayed.showing == nil)
     }
 
     @Test func theCommandReadsThePayloadOnStdin() {

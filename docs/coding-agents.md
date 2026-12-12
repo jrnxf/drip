@@ -138,7 +138,10 @@ last clicked active after you swipe to another Space, so the active app alone do
 done and stopped cards come without a sound and count down 1.5 seconds: you are likely watching it
 already. `when_focused` in the [config](config.md), or `DRIP_WHEN_FOCUSED`, changes that: `quiet`,
 the default; `show`, as any other card; or `skip`, no card at all, not even one that needs you, but
-only when drip knows from tmux that the agent's own pane is the one in front. With `quiet`, a card
+only when drip knows from tmux that the agent's own pane is the one in front. In a terminal app
+that shows many sessions in tabs, `drip hook --showing <command>` tells drip the same: the command
+exits 0 when the agent's terminal shows, 1 when not, and reads the card on stdin as `--on-click`
+does ([click-herdr-app](../recipes/click-herdr-app/README.md) is one). With `quiet`, a card
 that needs you always shows. drip takes you to be watching only if you used the keyboard or mouse in
 the last minute, or the `away_after` you set. drip cannot tell which pane shows on another machine,
 so a card from an agent there always shows as if you were away. A card that needs you and was skipped

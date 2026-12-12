@@ -308,7 +308,7 @@ struct RemoteFollowTests {
             """)
         // The tools the hook runs and no flock, as on macOS and with busybox.
         try FileManager.default.createDirectory(atPath: "\(root)/noflock", withIntermediateDirectories: true)
-        for tool in ["dirname", "mkdir", "mktemp", "wc", "tr", "sed", "cut", "uname", "date", "ls", "cat", "mv", "rm", "sleep", "kill"] {
+        for tool in ["dirname", "mkdir", "mktemp", "wc", "tr", "sed", "cut", "uname", "date", "ls", "cat", "mv", "rm", "sleep", "kill", "head"] {
             guard let path = ["/usr/bin", "/bin"].map({ "\($0)/\(tool)" }).first(where: FileManager.default.isExecutableFile) else {
                 continue
             }
@@ -469,6 +469,8 @@ struct RemoteFollowTests {
         let big = #"{"title":""# + String(repeating: "x", count: RemoteCard.inputLimit) + #""}"#
         #expect(try hook(["card"], stdin: big, environment: machine) == 0)
         #expect(try hook(["card"], stdin: "", environment: machine) == 0)
+        // Plain text is no card: drip follow would only refuse it.
+        #expect(try hook(["card"], stdin: "Tests passed\n", environment: machine) == 0)
         let lines = queueLines()
         #expect(lines.count == 2)
         var stream = FollowReader.Stream(position: nil)
