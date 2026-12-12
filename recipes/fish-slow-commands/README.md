@@ -62,7 +62,8 @@ function __drip_postexec --on-event fish_postexec
     set -l after 10
     set -q DRIP_SLOW_AFTER; and set after $DRIP_SLOW_AFTER
     string match -qr '^[0-9]+(\.[0-9]+)?$' -- $after; or return
-    test (math -- "$after > 0 and $CMD_DURATION >= $after * 1000") = 1; or return
+    set -l limit (math -- "$after * 1000")
+    test $limit -gt 0; and test $CMD_DURATION -ge $limit; or return
     test "$DRIP_HOOK" != off; or return
     command -q drip; or return
     __drip_ignored $command; and return
