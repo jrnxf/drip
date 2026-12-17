@@ -9,20 +9,32 @@
 #
 #   scripts/record-demo.sh          # the whole demo, into .build/record-demo/ and the README's image width
 #   scripts/record-demo.sh --test   # one card, into .build/record-demo-test/, to check the look
+#   scripts/record-demo.sh --frame 720x405
+#                                   # the whole demo in a fixed region round the notch, in points, kept
+#                                   # whole: demo.mp4 only, into .build/record-demo-frame/. For a page that
+#                                   # shows the demo at a set shape, like a 16:9 video.
 #
 # Only the macOS-specific part is in "Record"; the encoding after it is plain ffmpeg.
 set -eu
 
 cd "$(dirname "$0")/.."
 
+usage() {
+    echo "usage: scripts/record-demo.sh [--test | --frame <width>x<height>]" >&2
+    exit 2
+}
 test=
+frame=
 case "${1:-}" in
     "") ;;
     --test) test=1 ;;
-    *) echo "usage: scripts/record-demo.sh [--test]" >&2; exit 2 ;;
+    --frame) frame=${2:-}; echo "$frame" | grep -Eq "^[0-9]+x[0-9]+$" || usage ;;
+    *) usage ;;
 esac
 if [ -n "$test" ]; then
     out=.build/record-demo-test
+elif [ -n "$frame" ]; then
+    out=.build/record-demo-frame
 else
     out=.build/record-demo
 fi
@@ -53,9 +65,14 @@ drip=$(swift build -c release --show-bin-path)/drip
 # and 306 tall: a full stack of three cards and the overflow drop under it end 274 points down,
 # and a notch's height of space (32 points) is left under them. The encode trims the height to the
 # cards with the same space under them, should they end higher.
+# With --frame, the region is the size given, and the encode keeps all of it.
 # Prints nothing and exits 3 when the terminal has no Screen Recording permission.
 region_width=800
 region_height=306
+if [ -n "$frame" ]; then
+    region_width=${frame%x*}
+    region_height=${frame#*x}
+fi
 region=$(swift - "$region_width" "$region_height" <<'SWIFT'
 import AppKit
 guard CGPreflightScreenCaptureAccess() else { exit(3) }
@@ -226,6 +243,11 @@ cut=$(awk -v pw="$pw" -v ph="$ph" -v ch="$ch" -v cy="$cy" -v skip="$skip" -v s="
 read -r tw th tx <<EOF4
 $cut
 EOF4
+if [ -n "$frame" ]; then
+    tw=$((pw / 2 * 2))
+    th=$((ph / 2 * 2))
+    tx=0
+fi
 trim="[0:v][1:v]overlay=$notchx:0,crop=$tw:$th:$tx:0"
 
 say "writing $out/demo.mp4"
@@ -233,6 +255,11 @@ say "writing $out/demo.mp4"
 # Encode, cut at the end of the demo.
 ffmpeg -y -loglevel error -ss "$lead" -t "$span" -i "$work/take.mov" -i "$notchpng" -an -c:v libx264 -crf 14 \
     -preset slow -pix_fmt yuv420p -filter_complex "$trim" -movflags +faststart "$out/demo.mp4"
+if [ -n "$frame" ]; then
+    say "done ($tw x $th px for $frame points). Saved to:"
+    echo "  $(pwd)/$out/demo.mp4"
+    exit 0
+fi
 
 # The README animation: an animated WebP at 60 fps and 2x the points it is shown at, in full
 # colour. ffmpeg writes the frames and img2webp joins them, as Homebrew's ffmpeg has no WebP
