@@ -59,6 +59,9 @@ and img2webp. It sets the README image's width to match. The README shows `drip/
 put a new take there to publish it. Set a clean wallpaper first, and allow your terminal under
 System Settings > Privacy & Security > Screen & System Audio Recording the first time. Run it again
 for a new take.
+`--frame 720x405` films a fixed region of that many points round the notch instead, keeps all
+of it and writes only `demo.mp4`, into `.build/record-demo-frame/`: for a page that shows the demo
+at a set shape, like a 16:9 video. It leaves the README alone.
 
 `scripts/sim-overflow.sh` replays the overflow drop on a Mac: it sends more cards than the stack
 shows, a gap apart, so a drop forms under the last card, counts the cards waiting and goes back in
