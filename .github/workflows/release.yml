@@ -58,7 +58,7 @@ jobs:
     outputs:
       archive: ${{ steps.archive.outputs.archive }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
         with:
           # The whole history, to tell whether a tag's commit is on main.
           fetch-depth: 0
@@ -249,7 +249,7 @@ jobs:
       - run: shasum -a 256 "$ARCHIVE" | tee "$ARCHIVE.sha256"
         env:
           ARCHIVE: ${{ steps.archive.outputs.archive }}
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.archive.outputs.archive }}
           path: |
@@ -267,7 +267,7 @@ jobs:
       contents: write
     steps:
       # Pinned to a commit: this job holds a token that can change the release.
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.binary.outputs.archive }}
       - run: sha256sum --check "$ARCHIVE.sha256"
@@ -328,7 +328,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
       # Pinned to a commit: this job holds the key that can push to the tap brew installs from.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.follow.outputs.bump == 'true'
         with:
           repository: jrnxf/homebrew-tap
