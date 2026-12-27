@@ -91,7 +91,8 @@ A line is `time process event decision key=value ...`. `process` is `hook`, `fol
   display-message`), its answer and how long it took;
 - for a click: what drip tried to bring forward, whether macOS refused it and why, whether
   selecting the tmux pane worked, and, for an `--on-click` command, an `on_click` line with
-  `result=ok` or `result=failed` and a `reason`, never what the command printed.
+  `result=ok` or `result=failed` and a `reason`, never what the command printed;
+- a click on a button that came too early to count, as `ignored` with `reason=too_early`.
 
 It never records a card's title or detail, an agent's message or prompt, a tool's name or input, a
 command, a folder or file path from an agent, or a hook payload, and it holds no socket path or

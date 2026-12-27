@@ -344,7 +344,7 @@ it checks the config file and the variables only: there an agent's hooks run `dr
 moved; moving away gives it another 1.5 seconds. The
 button stands where the countdown ring would be. A click on the button opens the target and takes the card
 away; a click anywhere else on the card brings the sending app forward (see [Clicks](#clicks)) and
-takes the card away. Clicking the button never takes focus from the app you are in. A link button
+takes the card away. The button takes a click as soon as it shows. Clicking the button never takes focus from the app you are in. A link button
 asks nothing: with `--wait`, drip exits 0 once the card has gone, clicked or not.
 
 `--yes` asks a question instead: the card has a button with that label and opens nothing, and drip

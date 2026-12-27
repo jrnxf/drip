@@ -332,14 +332,15 @@ final class StackPresenter: CardPresenting {
         settlePressGates()
     }
 
-    /// Holds each card's presses back until its buttons are still: once its springs have settled,
-    /// as it drops in or slides to a new place, and once the card it replaced in place has faded
-    /// off it. Each time is put on the clicks' clock as the motion is planned, so a later move of
+    /// Holds each card's presses back until its buttons show, and a question's until they are still:
+    /// once its springs have settled, as it drops in or slides to a new place, and once the card it
+    /// replaced in place has faded off it. Each time is put on the clicks' clock as the motion is planned, so a later move of
     /// the stack's start changes none of them.
     private func settlePressGates() {
         for entry in stack.entries {
             guard let drawing = drawings[entry.id] else { continue }
             drawing.pressGate.moves(until: started + max(entry.animator.end, drawing.retiringUntil))
+            if case let .entering(start, cues) = entry.phase { drawing.pressGate.shows(at: started + start + cues.sides) }
         }
     }
 
@@ -547,6 +548,7 @@ final class StackPresenter: CardPresenting {
         replan(from: decided)
         let lingers = layers.takeOver(from: old, motion: motion, at: started + time)
         drawing.retiringUntil = time + lingers
+        drawing.pressGate.shows(at: started + time)
         settlePressGates()
         if entry.isWaiting {
             layers.hold(pinging: true, at: started + time)
@@ -855,8 +857,8 @@ final class StackPresenter: CardPresenting {
             return dismiss(entry)
         }
         if let answer = button(of: entry, at: up) {
-            // A press that began before the card's buttons were still for a moment does nothing at all.
-            if drawings[entry.id]?.pressGate.admits(pressAt: click.downTime) == true { press(answer, on: entry) }
+            // A press that began before the gate takes one does nothing at all.
+            if admits(pressAt: click.downTime, on: entry) { press(answer, on: entry) } else { CardActions.ignored() }
             return
         }
         if entry.card.opensOnClick { CardActions.click(entry.card, console: console) }
@@ -929,6 +931,11 @@ final class StackPresenter: CardPresenting {
         }
     }
 
+    /// Whether a press that began at `time` on one of the buttons of `entry` counts.
+    private func admits(pressAt time: Double?, on entry: CardStack.Entry) -> Bool {
+        drawings[entry.id]?.pressGate.admits(pressAt: time, asking: entry.card.asksQuestion) == true
+    }
+
     /// Answers `entry` with one of its buttons, from a click or from VoiceOver.
     private func press(_ answer: CardAnswer, on entry: CardStack.Entry) {
         guard let action = entry.card.action, !entry.isLeaving, entry.dismissed == nil else { return }
@@ -956,7 +963,7 @@ final class StackPresenter: CardPresenting {
                     actions.append(NSAccessibilityCustomAction(name: "\(label): \(title)") {
                         [weak self, weak entry] () -> Bool in
                         guard let self, let entry, !entry.isLeaving,
-                              self.drawings[entry.id]?.pressGate.admits(pressAt: CACurrentMediaTime()) == true
+                              self.admits(pressAt: CACurrentMediaTime(), on: entry)
                         else { return false }
                         self.press(answer, on: entry)
                         return true

@@ -26,6 +26,11 @@ enum CardActions {
         DebugLog.record("click", decision, fields)
     }
 
+    /// Notes a press on a button that came too early to count: see `PressGate`.
+    static func ignored() {
+        record("ignored", [("reason", "too_early")])
+    }
+
     /// Activation requests still on their way to Launch Services, and click commands still running.
     private static let activations = DispatchGroup()
 

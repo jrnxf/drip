@@ -1,8 +1,8 @@
 import DripCore
 import Testing
 
-/// A card's buttons take a press only once they have been still for a moment, so a click meant for
-/// what was there before never answers the card.
+/// A question's buttons take a press only once they have been still for a moment, so a click meant for
+/// what was there before never answers the card. A link button takes one as soon as it shows.
 struct PressGateTests {
     private let small = IslandMetrics(notchWidth: 185, notchHeight: 32, textWidth: 180, textHeight: 34)
     private let wide = IslandMetrics(
@@ -12,12 +12,12 @@ struct PressGateTests {
     /// Whether `gate` takes a press at `time`, with the gate left as it was.
     private func admits(_ gate: PressGate, _ time: Double?) -> Bool {
         var gate = gate
-        return gate.admits(pressAt: time)
+        return gate.admits(pressAt: time, asking: true)
     }
 
     /// Whether `gate` takes each press of `times` in turn, with what each does to the gate kept.
     private func presses(_ gate: inout PressGate, _ times: [Double?]) -> [Bool] {
-        times.map { gate.admits(pressAt: $0) }
+        times.map { gate.admits(pressAt: $0, asking: true) }
     }
 
     @Test func aPressCountsOnlyOnceTheButtonsHaveBeenStill() {
@@ -101,5 +101,32 @@ struct PressGateTests {
         #expect(!admits(gate, replaced + 0.05), "a click meant for the card that was there")
         #expect(!admits(gate, animator.end + 0.2))
         #expect(admits(gate, animator.end + PressGate.delay))
+    }
+
+    /// A link button takes a press while its card still springs into place, and a run of presses that
+    /// starts before it shows costs none of those after.
+    @Test func aLinkButtonTakesAPressFromWhenItShows() {
+        var animator = IslandAnimator(metrics: small)
+        let cues = animator.enter(at: 0)
+        #expect(cues.sides < animator.end)
+        var gate = PressGate()
+        gate.shows(at: cues.sides)
+        gate.moves(until: animator.end)
+        let early = gate.admits(pressAt: cues.sides - 0.01, asking: false)
+        let shown = gate.admits(pressAt: cues.sides, asking: false)
+        #expect(!early, "a press before the button shows")
+        #expect(shown, "a press as it shows, the springs still moving")
+        // Neither moved the wait of a question's buttons.
+        #expect(gate.settled == animator.end)
+        // A slide to a new place, as when a card comes above, holds a link back no more.
+        gate.moves(until: 5)
+        let sliding = gate.admits(pressAt: 4.5, asking: false)
+        #expect(sliding)
+        // Another card's button takes its place: a press that began on the old one is not for it.
+        gate.shows(at: 6)
+        let old = gate.admits(pressAt: 5.9, asking: false)
+        let new = gate.admits(pressAt: 6, asking: false)
+        let unseen = gate.admits(pressAt: nil, asking: false)
+        #expect([old, new, unseen] == [false, true, false])
     }
 }

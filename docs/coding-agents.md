@@ -111,7 +111,7 @@ This covers:
 
 Claude Code's `timeout` and `run_in_background` change nothing about what runs, so they still ask.
 
-The buttons take a click only once the card has been still for 0.4 seconds. A click before that
+A permission card's buttons take a click only once the card has been still for 0.4 seconds. A click before that
 does not count, and it holds the next click back for 0.4 seconds too. So a click, or a
 double-click, meant for what was there before never answers the card.
 
