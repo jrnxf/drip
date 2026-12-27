@@ -1570,6 +1570,174 @@ if canClick {
     skip(13, "--result after a click: \(ungranted)")
 }
 
+// 14. A click on a card counts, and does not go through it to the window behind, where drip may hear
+// of the pointer late: in a card a launchd job with ProcessType Background shows, since launchd
+// throttles that job and what it starts, and in one over a full-screen window. Five cards each, since
+// a late card can still take a click by luck.
+
+/// Shows five cards one after another with `show`, given the arguments of a card whose click makes a
+/// file, and clicks each: every click makes its file, and none reaches `behind`.
+func clicksCount(over behind: CatcherView?, _ expect: inout Expectations, show: (String, [String]) -> Void) {
+    behind?.clicks = 0
+    var shown = 0
+    var counted = 0
+    for _ in 1...5 {
+        let id = fresh("counts")
+        let clicked = path(scratch, id + ".clicked")
+        show(id, ["info", "e2e click", "-d", "a click on it counts", "--stay", "--id", id,
+                  "--activate", "none", "--on-click", "touch '\(clicked)'"])
+        _ = wait(8) { cardsOnScreen().count == 1 }
+        pause(1.2)
+        if let card = cardsOnScreen().first {
+            shown += 1
+            if click(CGPoint(x: card.midX, y: card.midY)), wait(3, { fileManager.fileExists(atPath: clicked) }) != nil {
+                counted += 1
+            }
+        }
+        clearScreen()
+    }
+    expect.expect(shown == 5, "the cards show (\(shown) of 5)")
+    expect.expect(counted == 5, "a click on a card counts (\(counted) of 5)")
+    expect.expect(behind?.clicks == 0, "no click reaches the window behind (\(behind?.clicks ?? -1) of 5)")
+}
+
+if canClick {
+    check(14, "clicking a card from a Background launchd job") { expect in
+        catcher.orderFrontRegardless()
+        defer { catcher.orderOut(nil) }
+        _ = wait(3) { catcher.occlusionState.contains(.visible) }
+        let names = ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "DRIP_QUEUE_DIR", "PATH"]
+        clicksCount(over: catcher.contentView as? CatcherView, &expect) { label, arguments in
+            let plist = path(scratch, label + ".plist")
+            let job: [String: Any] = [
+                "Label": label,
+                "ProgramArguments": [drip] + arguments,
+                "EnvironmentVariables": environment.filter { names.contains($0.key) },
+                "ProcessType": "Background",
+                "RunAtLoad": true,
+                // The drip that shows the card outlives the job's own.
+                "AbandonProcessGroup": true,
+            ]
+            let data = try? PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0)
+            fileManager.createFile(atPath: plist, contents: data)
+            run(["launchctl", "bootstrap", "gui/\(getuid())", plist])
+            _ = wait(8) { showing }
+            run(["launchctl", "bootout", "gui/\(getuid())/\(label)"])
+        }
+    }
+    check(14, "clicking a card over a full-screen window") { expect in
+        let window = NSWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 800, height: 500), styleMask: [.titled, .resizable],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.backgroundColor = .white
+        window.collectionBehavior = [.fullScreenPrimary]
+        let view = CatcherView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        window.contentView = view
+        // Only a regular app's window gets a full-screen Space of its own.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        pause(0.5)
+        window.toggleFullScreen(nil)
+        let full = wait(8) { window.styleMask.contains(.fullScreen) && window.frame.width >= screen.width }
+        pause(1.5)
+        expect.expect(full != nil && window.isOnActiveSpace, "the window fills the screen on its own Space")
+        clicksCount(over: view, &expect) { _, arguments in dripRun(arguments) }
+        window.toggleFullScreen(nil)
+        _ = wait(8) { !window.styleMask.contains(.fullScreen) }
+        pause(1.5)
+        window.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory)
+        backdrop.orderFrontRegardless()
+    }
+} else if options.only?.contains(14) ?? true {
+    skip(14, "clicks where drip may hear of the pointer late: \(ungranted)")
+}
+
+// 15. A press on a link button counts from when the button shows, though the card still moves, and so
+// does one of a run of presses. A question's buttons still wait until the card has been still.
+
+/// An app that makes the file at `opened` when it opens, and quits: the target of a link button,
+/// which drip opens through Launch Services as it opens a page.
+func openedApp(_ name: String, making opened: String) -> String {
+    let app = path(scratch, name + ".app")
+    let programs = path(app, "Contents", "MacOS")
+    try? fileManager.createDirectory(atPath: programs, withIntermediateDirectories: true)
+    let info: [String: Any] = [
+        "CFBundleIdentifier": "co.jrnxf.drip.e2e." + name, "CFBundleName": name, "CFBundleExecutable": "opened",
+        "CFBundlePackageType": "APPL", "LSUIElement": true,
+    ]
+    let data = try? PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+    fileManager.createFile(atPath: path(app, "Contents", "Info.plist"), contents: data)
+    fileManager.createFile(
+        atPath: path(programs, "opened"), contents: Data("#!/bin/sh\ntouch '\(opened)'\n".utf8),
+        attributes: [.posixPermissions: 0o755])
+    return app
+}
+
+/// A point on the wide button at the right end of `card`, 14 points in from its edge.
+func onButton(of card: CGRect) -> CGPoint { CGPoint(x: card.maxX - 50, y: card.midY) }
+
+/// When a click lands after the card first shows: its button has shown, since 0.43 s in, and its
+/// springs move until 0.92 s in.
+let earlyClick = 0.65
+
+if canClick {
+    check(15, "a link button takes a click as soon as it shows") { expect in
+        /// Shows a card with a link button, clicks the button at `spot`, or once the card is still
+        /// where it finds it, `times` times 0.3 s apart, and says whether the link opened.
+        func opens(at spot: CGPoint?, times: Int) -> (opened: Bool, spot: CGPoint?) {
+            defer { clearScreen() }
+            let id = fresh("link")
+            let opened = path(scratch, id + ".opened")
+            dripRun(["ok", "e2e link button", "-d", "its button opens at once", "--stay", "--id", id, "--activate", "none",
+                     "--open", openedApp(id, making: opened), "--button", "Open the report"])
+            guard wait(5, every: 0.01, { showing }) != nil else { return (false, spot) }
+            pause(spot == nil ? 2 : earlyClick)
+            guard let target = spot ?? cardsOnScreen().first.map(onButton) else { return (false, nil) }
+            for press in 1...times {
+                _ = click(target)
+                if press < times { pause(0.2) }
+            }
+            return (wait(4) { fileManager.fileExists(atPath: opened) } != nil, target)
+        }
+        // The control: the click is on the button, and the link opens.
+        let still = opens(at: nil, times: 1)
+        expect.expect(still.opened, "a click once the card is still opens the link")
+        guard let spot = still.spot else { return }
+        let single = (1...5).filter { _ in opens(at: spot, times: 1).opened }.count
+        expect.expect(single == 5, "one click \(earlyClick) s after the card shows opens the link (\(single) of 5)")
+        let run = (1...3).filter { _ in opens(at: spot, times: 6).opened }.count
+        expect.expect(run == 3, "a run of 6 clicks from then opens the link (\(run) of 3)")
+    }
+    check(15, "a question's button takes no click until the card is still") { expect in
+        let status = path(scratch, fresh("question") + ".status")
+        func ask() {
+            try? fileManager.removeItem(atPath: status)
+            run(["/bin/sh", "-c", "{ '\(drip)' warn 'e2e question' -d 'an early click never answers it' --activate none "
+                + "--yes 'Allow the command' </dev/null; echo $? >'\(status)'; } >/dev/null 2>&1 &"],
+                environment: environment, in: project)
+            _ = wait(5, every: 0.01) { showing }
+        }
+        ask()
+        pause(2)
+        guard let card = cardsOnScreen().first else { return expect.expect(false, "the question shows") }
+        let spot = onButton(of: card)
+        _ = click(spot)
+        expect.expect(wait(4) { fileManager.fileExists(atPath: status) } != nil, "a click once the card is still answers it")
+        clearScreen()
+        ask()
+        pause(earlyClick)
+        _ = click(spot)
+        pause(1.5)
+        expect.expect(!fileManager.fileExists(atPath: status) && showing, "a click \(earlyClick) s after it shows does not")
+        clearScreen()
+    }
+} else if options.only?.contains(15) ?? true {
+    skip(15, "early clicks on buttons: \(ungranted)")
+}
+
 // MARK: - Done
 
 clearScreen()

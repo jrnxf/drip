@@ -1274,8 +1274,9 @@ final class IslandPresenter: CardPresenting {
     private var openAt = CFTimeInterval.infinity
     /// Whether the card still waits for you rather than counting down.
     private var waiting = false
-    /// Holds the buttons' presses back until the card has been still for a moment, on the
-    /// `CACurrentMediaTime` clock: from its entrance, and again from each card that replaces it.
+    /// Holds the buttons' presses back until they show, and a question's until the card has been
+    /// still for a moment, on the `CACurrentMediaTime` clock: from its entrance, and again from each
+    /// card that replaces it.
     private var pressGate = PressGate()
     /// A background drip waiting, while a question shows, to take its card's exit on once it is
     /// answered.
@@ -1357,6 +1358,7 @@ final class IslandPresenter: CardPresenting {
             fadePanel(to: 1, duration: motion == .none ? 0 : 0.15)
             departure = fadingDeparture(motion)
             openAt = CACurrentMediaTime() + 0.15
+            pressGate.shows(at: CACurrentMediaTime())
             pressGate.moves(until: openAt)
             schedule(after: 0.15 + card.duration)
             return
@@ -1381,7 +1383,8 @@ final class IslandPresenter: CardPresenting {
         }
         departure = springingDeparture()
         openAt = started + visible
-        // The buttons settle with the last of the entrance's springs.
+        // The buttons fade in on their cue, and settle with the last of the entrance's springs.
+        pressGate.shows(at: started + enterCues.sides)
         pressGate.moves(until: max(started + animator.end, openAt))
         schedule(after: visible + card.duration)
     }
@@ -1458,6 +1461,7 @@ final class IslandPresenter: CardPresenting {
         retire(old, after: lingers)
         // New buttons, or old ones that moved, settle once the island has sprung to its new size
         // and the old card has faded off it.
+        pressGate.shows(at: CACurrentMediaTime())
         pressGate.moves(until: max(animator.map { started + $0.end } ?? -.infinity, CACurrentMediaTime() + lingers))
 
         gate?.update()
@@ -1670,8 +1674,12 @@ final class IslandPresenter: CardPresenting {
             return dismiss()
         }
         if let answer = button(at: click.up) {
-            // A press that began before the buttons were still for a moment does nothing at all.
-            if pressGate.admits(pressAt: click.downTime) { press(answer) }
+            // A press that began before the gate takes one does nothing at all.
+            if pressGate.admits(pressAt: click.downTime, asking: card.asksQuestion) {
+                press(answer)
+            } else {
+                CardActions.ignored()
+            }
             return
         }
         if card.opensOnClick { CardActions.click(card, console: console) }
@@ -1712,7 +1720,8 @@ final class IslandPresenter: CardPresenting {
             for (label, answer) in CardAccessibility.answers(to: action) {
                 actions.append(NSAccessibilityCustomAction(name: label) { [weak self] () -> Bool in
                     guard let self, self.departure != nil,
-                          self.pressGate.admits(pressAt: CACurrentMediaTime()) else { return false }
+                          self.pressGate.admits(pressAt: CACurrentMediaTime(), asking: self.card.asksQuestion)
+                    else { return false }
                     self.press(answer)
                     return true
                 })
