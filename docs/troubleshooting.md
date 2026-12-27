@@ -11,7 +11,7 @@ else 0. `drip doctor --json` prints the same for a script. See
 
 ## Permissions
 
-**No permissions.** drip uses only public APIs that need no permission, so a card needs no macOS
+**No permissions.** drip uses no API that needs a permission, so a card needs no macOS
 privacy grant. A custom icon or sound file in a protected folder can trigger a Files and Folders
 prompt. drip adds no login item, and nothing runs in the background but the drip that is showing
 queued cards, and the agent from `drip follow --launchd`, if you saved one. A command you give `--on-click` runs as you, and asks for what it needs itself.
@@ -33,6 +33,12 @@ unlock or the end of the pause (see [Missed cards](usage.md#missed-cards-and-his
 since reading it would take a permission: cards show during Do Not Disturb, and in screen shares and
 recordings. Run `drip pause` for those instead (see [Pausing](usage.md#pausing)). `drip doctor`
 says which of these holds now.
+
+**A click goes through the card?** A launchd job with `ProcessType` set to `Background` is throttled,
+and so was a card it showed, up to drip 0.3.0: the card noticed the pointer late, and a click could
+go to the window behind. drip now shows the card unthrottled. A drip that waits for its card, as with
+`--yes`, `--approve` or `--result`, shows it itself and stays throttled, so give a job that runs one
+`ProcessType` `Interactive`.
 
 ## Privacy
 

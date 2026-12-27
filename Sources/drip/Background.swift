@@ -63,6 +63,7 @@ enum BackgroundDrip {
         posix_spawnattr_setflags(
             &attributes,
             Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_CLOEXEC_DEFAULT))
+        setInteractive(&attributes)
 
         var arguments: [UnsafeMutablePointer<CChar>?] = [strdup(executable), strdup(command), nil]
         defer { arguments.forEach { free($0) } }
@@ -82,6 +83,22 @@ enum BackgroundDrip {
         // `drip follow` lives on and spawns one of these per card; none may stay a zombie.
         ChildReaper.reap(pid)
         return Spawned(pid: pid, writing: writing, shown: shown[0] >= 0 ? shown[0] : nil)
+    }
+
+    /// Has the process spawned with `attributes` run as an interactive one. Without it, a drip run by a
+    /// launchd job with `ProcessType` `Background` passes that job's throttling on: the timer that has
+    /// the card's window take the pointer (`PointerGate`) then ticks about 6 to 11 times a second
+    /// instead of 60, with gaps of up to a second, and a click meant for the card can go to the
+    /// window behind it. A process cannot lift this from itself, and no public call sets it at spawn, so it is
+    /// looked up by name: on a macOS without it, the card shows as it did before.
+    private static func setInteractive(_ attributes: inout posix_spawnattr_t?) {
+        typealias SetProcessType = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32
+        // RTLD_DEFAULT, which Swift does not import.
+        let anywhere = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let symbol = dlsym(anywhere, "posix_spawnattr_setprocesstype_np") else { return }
+        // POSIX_SPAWN_PROC_TYPE_DAEMON_INTERACTIVE: what launchd gives a job whose ProcessType is
+        // Interactive.
+        _ = unsafeBitCast(symbol, to: SetProcessType.self)(&attributes, 0x400)
     }
 
     /// A background drip waiting for its request. One never sent a request exits when this
