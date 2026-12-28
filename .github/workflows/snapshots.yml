@@ -15,14 +15,14 @@ jobs:
     # The runner CI compares on (ci.yml's snapshots job): bump both together, then record again.
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
       - run: sw_vers
       - run: rm -f Tests/Snapshots/*.png
       # Swift Testing is built for macOS 14, so the tests are too, as in scripts/mac-check.sh.
       - run: DRIP_RECORD_SNAPSHOTS=1 swift test --filter DripSnapshotTests -Xswiftc -target -Xswiftc "$(uname -m)-apple-macosx14.0"
       # Lossless: the same pixels in fewer bytes.
       - run: brew install oxipng && oxipng -o max --strip safe Tests/Snapshots/*.png
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: snapshot-references
           path: Tests/Snapshots/*.png

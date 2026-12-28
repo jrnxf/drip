@@ -20,10 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
       # .build holds absolute paths (its module cache), so the key names the checkout's path: a
       # cache from before a rename would not build.
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: .build
           key: swiftpm-${{ runner.os }}-${{ github.repository }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
@@ -40,7 +40,7 @@ jobs:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
       - run: swift build -c release
       - run: .build/release/drip --version
 
@@ -52,7 +52,7 @@ jobs:
     # image would fail every snapshot on a change that touches none. Bump both together, then record again.
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
       - run: sw_vers
       # Swift Testing is built for macOS 14, so the tests are too, as in scripts/mac-check.sh.
       - run: swift test -Xswiftc -target -Xswiftc "$(uname -m)-apple-macosx14.0"
@@ -61,7 +61,7 @@ jobs:
       - run: swiftc -O -o "$RUNNER_TEMP/harness" scripts/mac-e2e/Harness.swift && "$RUNNER_TEMP/harness" --self-test
       - run: swiftc -typecheck scripts/mac-e2e/Helper.swift
       - if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: snapshot-failures
           path: .build/snapshot-failures
@@ -78,7 +78,7 @@ jobs:
     env:
       DRIP_LIVE_CHECKS: isolated
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
       - run: sw_vers
       # Check 6 attaches tmux from Ghostty, then from Terminal. Ghostty comes with Homebrew's
       # quarantine, and its first launch is slow, so the check would see no Ghostty window: the
@@ -102,7 +102,7 @@ jobs:
              VALUES ('kTCCServiceAccessibility', 'co.jrnxf.drip.e2e-helper', 0, 2, 4, 1, 0);"
       - run: scripts/mac-e2e.sh --no-prompt --out "$RUNNER_TEMP/mac-e2e"
       - if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: mac-e2e-screenshots
           path: ${{ runner.temp }}/mac-e2e
@@ -116,7 +116,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.0.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
       - run: swift --version
       - run: swift build -c release
       - run: .build/release/drip --version
@@ -128,7 +128,7 @@ jobs:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
       - run: node --version
       - run: node web/pages/build.mjs --check
       - run: node web/pages/check.mjs
@@ -142,11 +142,11 @@ jobs:
     # The Wasm SDK must match the compiler exactly: web/tools.sh pins both.
     container: swift:6.4.1-noble
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
       - run: apt-get update && apt-get install -y --no-install-recommends curl ca-certificates xz-utils
       # The Wasm SDK and wasmtime that web/tools.sh and web/test.sh download. Their versions are in
       # those two files, so the key follows them. A stalled download from swift.org fails the job.
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/drip/web-tools
           key: web-tools-${{ runner.os }}-${{ hashFiles('web/tools.sh', 'web/test.sh') }}
